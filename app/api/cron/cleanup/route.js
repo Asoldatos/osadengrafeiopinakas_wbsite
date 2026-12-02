@@ -24,6 +24,12 @@ export async function GET(req) {
   await run('tickets', "delete from tickets where status='closed' and updated_at < now() - interval '365 days'");
   await run('comments', "delete from comments where status='deleted' and created_at < now() - interval '30 days'");
   await run('reports', "delete from dm_reports where status='resolved' and resolved_at < now() - interval '180 days'");
+  // αίθουσες: σήματα/γεγονότα είναι προσωρινά· αίθουσες χωρίς κίνηση 12 ώρες κλείνουν· οι κλειστές σβήνονται μετά από Ν ημέρες
+  await run('roomSignals', "delete from room_signals where created_at < now() - interval '1 hour'");
+  await run('roomEvents', "delete from room_events where created_at < now() - interval '3 hours'");
+  await run('roomsIdle', "update rooms set status='ended', ended_at=now(), code=null where status='open' and last_active < now() - interval '12 hours'");
+  await run('roomOps', "delete from room_ops where created_at < now() - interval '2 days'");
+  try { const r = await q("select value from settings where key='rooms'"); const days = Math.max(1, +(r[0]?.value?.keepDays) || 60); await run('roomsOld', "delete from rooms where status='ended' and ended_at < now() - ($1 || ' days')::interval", [String(days)]); } catch {}
   await run('attempts', "delete from attempts where ts < now() - interval '7 days'");
   return NextResponse.json({ ok: true, deleted: out });
 }

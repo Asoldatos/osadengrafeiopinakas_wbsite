@@ -8,12 +8,15 @@ import XpBar from '@/components/play/XpBar';
 import AccountSettings from '@/components/play/AccountSettings';
 import { BADGES, GAMES } from '@/lib/progress.mjs';
 import Icon from '@/components/Icons';
+import CreateRoom from '@/components/rooms/CreateRoom';
+import { roomSettings } from '@/lib/rooms';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Ο λογαριασμός μου', robots: { index: false } };
 
 export default async function Account() {
   const st = await getStudent();
   if (!st) redirect('/account/login?next=/account');
+  const roomsCfg = await roomSettings();
   const [badges, best, stories, dl, x3] = (await Promise.all([
     q('select code from student_badges where student_id=$1', [st.id]),
     q('select game, max(score)::int s, count(*)::int n from game_scores where student_id=$1 group by game', [st.id]),
@@ -33,7 +36,8 @@ export default async function Account() {
         <a href={process.env.NEXT_PUBLIC_CHAT_URL || '/chat'} className="mini mini-big c-chat"><span aria-hidden="true"><Icon name="chat" size={26} /></span><b>Chat & μηνύματα{cm.m > 0 && <span className="cbadge">{cm.m}</span>}</b><small>{cm.m > 0 ? `${cm.m} αδιάβαστα μηνύματα` : 'Servers, μηνύματα 🔒 και κλήσεις'}</small></a>
         <Link href="/account/friends" className="mini mini-big c-fr"><span aria-hidden="true"><Icon name="users" size={26} /></span><b>Φίλοι{cm.r > 0 && <span className="cbadge">{cm.r}</span>}</b><small>{cm.r > 0 ? `${cm.r} νέα αιτήματα φιλίας` : `${cm.f} ${cm.f === 1 ? 'φίλος' : 'φίλοι'} · πρόσθεσε κι άλλους`}</small></Link>
         <Link href="/videos" className="mini mini-big c-vid"><span aria-hidden="true"><Icon name="film" size={26} /></span><b>Βίντεο</b><small>Τα άρθρα μας σε βίντεο</small></Link>
-        <Link href="/contact?kind=article" className="mini mini-big c-write"><span aria-hidden="true"><Icon name="pen" size={26} /></span><b>Γράψε κι εσύ</b><small>Στείλε μας ιδέα ή το δικό σου άρθρο</small></Link></div></section>
+        <Link href="/contact?kind=article" className="mini mini-big c-write"><span aria-hidden="true"><Icon name="pen" size={26} /></span><b>Γράψε κι εσύ</b><small>Στείλε μας ιδέα ή το δικό σου άρθρο</small></Link>
+        {roomsCfg.enabled && roomsCfg.studentsCreate && <CreateRoom defaultName={st.nickname} />}</div></section>
       <section className="acc-sec"><h2 className="h2">Παράσημα <small>({have.size}/{Object.keys(BADGES).length})</small></h2>
         <ul className="badges">{Object.entries(BADGES).map(([c, b]) => <li key={c} className={`badge${have.has(c) ? ' on' : ''}`}><i aria-hidden="true">{have.has(c) ? b.icon : '🔒'}</i><b>{b.label}</b><small>{b.desc}</small></li>)}</ul></section>
       <section className="acc-sec"><h2 className="h2">Τα παιχνίδια μου</h2>
