@@ -7,6 +7,8 @@ import { Mesh } from '@/lib/roomRtc';
 import { blip } from '@/lib/chatClient';
 import CoWork from './CoWork';
 import { Tile, useSpeaking } from './Tiles';
+import { useMediaPerm, PermNote, MicMeter } from './MediaPerm';
+import { getTrack, addTrack, dropTrack, releaseMedia, unblockSteps } from '@/lib/roomMedia';
 
 /* =====================================================================================
    Η αίθουσα: συνάντηση (βίντεο/ήχος/οθόνη), Co-Work (κοινά έγγραφα + εργασίες), συνομιλία, συμμετέχοντες.
@@ -30,7 +32,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   const [mic, setMic] = useState(false), [cam, setCam] = useState(false), [share, setShare] = useState(false), [hand, setHand] = useState(false);
   const [remote, setRemote] = useState({}), [conn, setConn] = useState({}), [floats, setFloats] = useState([]), [cursors, setCursors] = useState({});
   const [pinned, setPinned] = useState(null), [menu, setMenu] = useState(null), [modal, setModal] = useState(null), [toasts, setToasts] = useState([]), [full, setFull] = useState(false), [since, setSince] = useState(0);
-  const [lobby, setLobby] = useState({ mic: true, cam: false }), [preview, setPreview] = useState(null), [docRev, setDocRev] = useState(0);
+  const [lobby, setLobby] = useState({ mic: true, cam: true }), [docRev, setDocRev] = useState(0), [permKind, setPermKind] = useState('audio');
   const root = useRef(null), mesh = useRef(null), seenE = useRef(new Set()), seenS = useRef(new Set()), lastE = useRef(0), lastS = useRef(0);
   const tracks = useRef({ audio: null, cam: null, screen: null }), syncs = useRef(new Map()), meRef = useRef(null), panelRef = useRef(null), ice = useRef([]), startedAt = useRef(Date.now());
   meRef.current = me; panelRef.current = panel;
@@ -112,7 +114,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
     const stop = connectRoom({ api, onState: setLive, onEvent: (ch, name, d) => { if (name === 'sig') onSignal(d); else onEvent(name, d); } });
     const tick = async () => {
       try { const r = await api(`/poll?e=${lastE.current}&s=${lastS.current}`); if (!alive) return; r.events.forEach((e) => onEvent(e.name, { ...e.data, _e: e.id })); r.signals.forEach(onSignal); }
-      catch (e) { if (e.data?.ended) setPhase('ended'); else if (e.data?.kicked) setPhase('kicked'); else if (e.data?.gone) { setErr(e.message); setPhase('error'); } }
+      catch (e) { if (e.data?.ended) setPhase('ended'); else if (e.data?.kicked) setPhase('kicked'); else if (e.data?.gone) { setErr(e.message); setPhase('error'); } else console.warn('poll', e?.message || e); }
     };
     // γρήγορος έλεγχος (1″) χωρίς Ably· με Ably κάθε 3″ ως δίχτυ ασφαλείας (και 1″ όταν κάποιος περιμένει έγκριση)
     let t; const loop = async () => { await tick(); if (alive) t = setTimeout(loop, liveRef.current && !waitRef.current ? 3000 : 1000); };
@@ -144,19 +146,27 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   // η τρέχουσα κατάσταση μέσων σε ref + αποστολή με σειρά, ώστε να μη «νικήσει» ποτέ μια παλιότερη τιμή
   const media = useRef({ mic: false, cam: false, sharing: false }), chain = useRef(Promise.resolve());
   const report = (o) => { Object.assign(media.current, o); const body = { type: 'media', ...media.current }; chain.current = chain.current.then(() => api('/act', { method: 'POST', body }).then((r) => r?.p && upsert(r.p)).catch(() => {})); };
+  // σφάλμα από getUserMedia: αν ο browser αρνήθηκε, εξηγούμε ΕΔΩ τι να κάνει (και ξαναρωτάμε με ένα πάτημα)
+  const mediaErr = (e, kind) => {
+    const n = e?.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') { setPermKind(kind); setModal('perm'); }
+    else if (n === 'NotFoundError' || n === 'OverconstrainedError') toast(kind === 'audio' ? 'Δεν βρέθηκε μικρόφωνο σε αυτή τη συσκευή.' : 'Δεν βρέθηκε κάμερα σε αυτή τη συσκευή.', 'err');
+    else if (n === 'NotReadableError' || n === 'AbortError') toast(kind === 'audio' ? 'Το μικρόφωνο χρησιμοποιείται από άλλη εφαρμογή.' : 'Η κάμερα χρησιμοποιείται από άλλη εφαρμογή (π.χ. Zoom, Teams).', 'err');
+    else toast(kind === 'audio' ? 'Το μικρόφωνο δεν άνοιξε. Δοκίμασε ξανά.' : 'Η κάμερα δεν άνοιξε. Δοκίμασε ξανά.', 'err');
+  };
   const setMicOn = async (on) => {
     try {
-      if (on && !tracks.current.audio) { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); tracks.current.audio = s.getAudioTracks()[0]; await mesh.current?.setTracks({ audio: tracks.current.audio }); }
+      if (on && (!tracks.current.audio || tracks.current.audio.readyState !== 'live')) { tracks.current.audio = getTrack('audio') || await addTrack('audio'); await mesh.current?.setTracks({ audio: tracks.current.audio }); }
       if (tracks.current.audio) tracks.current.audio.enabled = on;
       setMic(on); report({ mic: on });
-    } catch { toast('Δεν δόθηκε άδεια για το μικρόφωνο. Πάτα το λουκέτο δίπλα στη διεύθυνση και επίτρεψέ το.', 'err'); }
+    } catch (e) { mediaErr(e, 'audio'); }
   };
   const setCamOn = async (on) => {
     try {
-      if (on) { const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } }); tracks.current.cam = s.getVideoTracks()[0]; if (!tracks.current.screen) await mesh.current?.setTracks({ video: tracks.current.cam }); }
-      else { tracks.current.cam?.stop(); tracks.current.cam = null; if (!tracks.current.screen) await mesh.current?.setTracks({ video: null }); }
+      if (on) { if (!tracks.current.cam || tracks.current.cam.readyState !== 'live') tracks.current.cam = getTrack('video') || await addTrack('video'); if (!tracks.current.screen) await mesh.current?.setTracks({ video: tracks.current.cam }); }
+      else { dropTrack('video'); tracks.current.cam?.stop(); tracks.current.cam = null; if (!tracks.current.screen) await mesh.current?.setTracks({ video: null }); }
       setCam(on); report({ cam: on });
-    } catch { toast('Δεν δόθηκε άδεια για την κάμερα (ή τη χρησιμοποιεί άλλη εφαρμογή).', 'err'); }
+    } catch (e) { mediaErr(e, 'video'); }
   };
   const stopShare = async () => {
     const t = tracks.current.screen; if (!t) return; t.onended = null; t.stop(); tracks.current.screen = null;
@@ -179,24 +189,29 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   const react = (e) => { api('/act', { method: 'POST', body: { type: 'react', e } }).catch(() => {}); setMenu(null); };
 
   /* ---------- είσοδος από το «λόμπι» ---------- */
-  useEffect(() => {
-    if (phase !== 'lobby') return;
-    let s = null, cancel = false;
-    if (lobby.cam) navigator.mediaDevices?.getUserMedia({ video: true }).then((x) => { if (cancel) { x.getTracks().forEach((t) => t.stop()); return; } s = x; setPreview(x); }).catch(() => { setLobby((l) => ({ ...l, cam: false })); toast('Δεν δόθηκε άδεια για την κάμερα.', 'err'); });
-    else setPreview(null);
-    return () => { cancel = true; s?.getTracks().forEach((t) => t.stop()); };
-  }, [phase, lobby.cam]); // eslint-disable-line
+  // η άδεια ζητιέται ΑΜΕΣΩΣ: ήδη στη σελίδα του συνδέσμου, αλλιώς μόλις φανεί το λόμπι ή η αναμονή
+  const [perm, askPerm, setPerm] = useMediaPerm(phase === 'lobby' || phase === 'waiting' || phase === 'in');
+  const lobbyAudio = perm.audio ? getTrack('audio') : null, lobbyVideo = perm.video ? getTrack('video') : null;
+  useEffect(() => { if (perm.state === 'ok' || perm.state === 'partial') setLobby((l) => ({ mic: perm.audio ? l.mic : false, cam: perm.video ? l.cam : false })); }, [perm.state, perm.audio, perm.video]);
+  const lobbyToggle = async (kind) => {
+    const k = kind === 'audio' ? 'mic' : 'cam', has = kind === 'audio' ? perm.audio : perm.video;
+    if (lobby[k]) { setLobby((l) => ({ ...l, [k]: false })); return; }
+    if (!has) { try { await addTrack(kind); setPerm((p) => ({ ...p, state: 'ok', [kind]: true })); } catch (e) { const r = await askPerm(true); if (!r[kind]) { mediaErr(e, kind); return; } } }
+    setLobby((l) => ({ ...l, [k]: true }));
+  };
   const enter = async () => {
-    preview?.getTracks().forEach((t) => t.stop()); setPreview(null);
+    const a = getTrack('audio'), v = getTrack('video');
+    tracks.current.audio = a || null; if (a) a.enabled = lobby.mic;
+    if (v && lobby.cam) tracks.current.cam = v; else { dropTrack('video'); tracks.current.cam = null; }
     startedAt.current = Date.now(); setPhase('in');
-    if (lobby.mic) await setMicOn(true); if (lobby.cam) await setCamOn(true);
+    const m = !!(a && lobby.mic), c = !!tracks.current.cam; setMic(m); setCam(c); report({ mic: m, cam: c });
   };
 
   /* ---------- χρονόμετρο, πλήρης οθόνη, αποχώρηση ---------- */
   useEffect(() => { if (phase !== 'in') return; const t = setInterval(() => setSince(Math.floor((Date.now() - startedAt.current) / 1000)), 1000); return () => clearInterval(t); }, [phase]);
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else root.current?.requestFullscreen?.().catch(() => toast('Η πλήρης οθόνη δεν υποστηρίζεται εδώ.')); };
-  const stopAll = () => { Object.values(tracks.current).forEach((t) => t?.stop()); tracks.current = { audio: null, cam: null, screen: null }; mesh.current?.close(); };
+  const stopAll = () => { Object.values(tracks.current).forEach((t) => t?.stop()); tracks.current = { audio: null, cam: null, screen: null }; releaseMedia(); mesh.current?.close(); };
   useEffect(() => () => stopAll(), []); // eslint-disable-line
   useEffect(() => { const f = () => { if (phase === 'in') fetch(`/api/rooms/${session.roomId}/act`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'x-room-token': session.token }, body: JSON.stringify({ type: 'media', mic: false, cam: false, sharing: false }) }); }; window.addEventListener('pagehide', f); return () => window.removeEventListener('pagehide', f); }, [phase]); // eslint-disable-line
   const leave = async (end = false) => {
@@ -238,15 +253,19 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   if (phase === 'neterr') return <Shell><Mascot mood="confused" size={110} /><h2>Η σύνδεση δεν ολοκληρώθηκε</h2><p>{err}</p><div className="rm-shell-btns"><button type="button" className="btn btn-primary" onClick={() => { setPhase('loading'); load(); }}>Ξαναδοκίμασε</button></div></Shell>;
   if (phase === 'error' || phase === 'kicked' || phase === 'denied') return <Shell><Mascot mood="confused" size={120} /><h2>{phase === 'kicked' ? 'Βγήκες από την αίθουσα' : phase === 'denied' ? 'Δεν έγινε δεκτή η είσοδος' : 'Δεν ήταν δυνατή η είσοδος'}</h2><p>{phase === 'kicked' ? 'Ο οικοδεσπότης σε αφαίρεσε από τη συνάντηση.' : phase === 'denied' ? 'Ο οικοδεσπότης δεν σε δέχτηκε σε αυτή τη συνάντηση.' : err}</p><button type="button" className="btn btn-primary" onClick={() => { dropSession(session.roomId); onExit(true); }}>Επιστροφή</button></Shell>;
   if (phase === 'ended') return <Shell><Mascot mood="wave" size={120} /><h2>Η συνάντηση τελείωσε</h2><p>Ευχαριστούμε που ήρθες!{room && ' Μπορείς να κατεβάσεις τα πρακτικά (έγγραφα, εργασίες, συνομιλία) πριν φύγεις.'}</p><div className="rm-shell-btns">{room && docs.length > 0 && <button type="button" className="btn btn-ghost" onClick={download}><I d={PATH.dl} s={18} /> Κατέβασε τα πρακτικά</button>}<button type="button" className="btn btn-primary" onClick={() => { stopAll(); onExit(true); }}>Κλείσιμο</button></div></Shell>;
-  if (phase === 'waiting') return <Shell><Mascot mood="reading" size={120} /><h2>Περιμένεις να σε βάλει ο οικοδεσπότης</h2><p>Αίθουσα «{room?.title}». Μόλις σε δεχτεί, θα μπεις αυτόματα.</p><div className="rm-dots"><i /><i /><i /></div><button type="button" className="btn btn-ghost" onClick={() => leave(false)}>Ακύρωση</button></Shell>;
+  if (phase === 'waiting') return <Shell><Mascot mood="reading" size={120} /><h2>Περιμένεις να σε βάλει ο οικοδεσπότης</h2><p>Αίθουσα «{room?.title}». Μόλις σε δεχτεί, θα μπεις αυτόματα.</p><div className="rm-dots"><i /><i /><i /></div><PermNote perm={perm} onAsk={askPerm} /><button type="button" className="btn btn-ghost" onClick={() => leave(false)}>Ακύρωση</button></Shell>;
   if (phase === 'lobby') return (
     <div className="rm-shell"><div className="rm-lobby">
-      <div className="rm-lobby-prev">{preview ? <video autoPlay muted playsInline ref={(v) => { if (v && v.srcObject !== preview) v.srcObject = preview; }} /> : <div className="rm-lobby-off"><span className="rm-av" style={{ '--pc': me?.color }}>{(me?.name || '?').slice(0, 1)}</span><small>Η κάμερα είναι κλειστή</small></div>}
-        <div className="rm-lobby-ctl"><button type="button" className={`rm-cb${lobby.mic ? ' on' : ' off'}`} onClick={() => setLobby((l) => ({ ...l, mic: !l.mic }))} aria-pressed={lobby.mic}><Icon name={lobby.mic ? 'mic' : 'micOff'} /></button><button type="button" className={`rm-cb${lobby.cam ? ' on' : ' off'}`} onClick={() => setLobby((l) => ({ ...l, cam: !l.cam }))} aria-pressed={lobby.cam}><Icon name={lobby.cam ? 'video' : 'videoOff'} /></button></div></div>
+      <div className="rm-lobby-prev">{lobbyVideo && lobby.cam ? <video autoPlay muted playsInline ref={(el) => { if (el && el.srcObject?.getVideoTracks()[0] !== lobbyVideo) el.srcObject = new MediaStream([lobbyVideo]); }} /> : <div className="rm-lobby-off"><span className="rm-av" style={{ '--pc': me?.color }}>{(me?.name || '?').slice(0, 1)}</span><small>{perm.state === 'asking' ? 'Περιμένουμε την άδεια του browser…' : 'Η κάμερα είναι κλειστή'}</small></div>}
+        {lobbyAudio && lobby.mic && <div className="rm-lobby-lv"><Icon name="mic" size={14} /><MicMeter track={lobbyAudio} /></div>}
+        <div className="rm-lobby-ctl">
+          <button type="button" className={`rm-cb${lobby.mic ? ' on' : ' off'}`} onClick={() => lobbyToggle('audio')} aria-pressed={lobby.mic} aria-label={lobby.mic ? 'Κλείσιμο μικροφώνου' : 'Άνοιγμα μικροφώνου'}><Icon name={lobby.mic ? 'mic' : 'micOff'} /></button>
+          <button type="button" className={`rm-cb${lobby.cam ? ' on' : ' off'}`} onClick={() => lobbyToggle('video')} aria-pressed={lobby.cam} aria-label={lobby.cam ? 'Κλείσιμο κάμερας' : 'Άνοιγμα κάμερας'}><Icon name={lobby.cam ? 'video' : 'videoOff'} /></button></div></div>
       <div className="rm-lobby-side"><p className="rm-k">Έτοιμος/η;</p><h2>{room?.title}</h2><p className="rm-muted">Θα μπεις ως <b>{me?.name}</b>{me?.role === 'host' && ' (οικοδεσπότης)'}. {present.length > 1 ? `Μέσα είναι ήδη ${present.filter((p) => p.id !== me?.id).map((p) => p.name).slice(0, 3).join(', ')}${present.length > 4 ? ' και άλλοι' : ''}.` : 'Είσαι ο πρώτος/η πρώτη.'}</p>
+        <PermNote perm={perm} onAsk={askPerm} />
         <button type="button" className="btn btn-primary rm-enter" onClick={enter}>Είσοδος στη συνάντηση</button>
-        <button type="button" className="btn btn-ghost" onClick={() => onExit(false)}>Πίσω</button>
-        <p className="rm-small">Μπορείς να ανοίγεις/κλείνεις μικρόφωνο και κάμερα όποτε θέλεις. Συντομεύσεις: Alt+A μικρόφωνο, Alt+V κάμερα, Alt+H χέρι.</p></div>
+        <button type="button" className="btn btn-ghost" onClick={() => { stopAll(); onExit(false); }}>Πίσω</button>
+        <p className="rm-small rm-keys">Μπορείς να ανοίγεις/κλείνεις μικρόφωνο και κάμερα όποτε θέλεις. Συντομεύσεις: Alt+A μικρόφωνο, Alt+V κάμερα, Alt+H χέρι.</p></div>
     </div></div>
   );
 
@@ -326,6 +345,10 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
 
       {menu && <div className="rm-scrim" onClick={() => setMenu(null)} />}
       {modal && <div className="rm-modal-back" onClick={() => setModal(null)}><div className="rm-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        {modal === 'perm' && <><h2>{permKind === 'audio' ? 'Χρειάζεται άδεια για το μικρόφωνο' : 'Χρειάζεται άδεια για την κάμερα'}</h2>
+          <p className="rm-muted">Ο browser δεν επέτρεψε {permKind === 'audio' ? 'το μικρόφωνο' : 'την κάμερα'}. Πάτα «Ζήτα ξανά» και μετά «Να επιτρέπεται» στο παράθυρο που θα εμφανιστεί.</p>
+          <details className="mp-help"><summary>Δεν εμφανίζεται παράθυρο;</summary><p>Αν κάποτε πατήθηκε «Αποκλεισμός», ο browser δεν ξαναρωτάει μόνος του. Τότε:</p><ol>{unblockSteps().map((x) => <li key={x}>{x}</li>)}</ol></details>
+          <div className="rm-mbtns"><button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>Όχι τώρα</button><button type="button" className="btn btn-primary" onClick={() => { setModal(null); (permKind === 'audio' ? setMicOn : setCamOn)(true); }}>Ζήτα ξανά</button></div></>}
         {modal === 'invite' && <Invite room={room} isHost={isHost} onNew={() => host('new_code')} onClose={() => setModal(null)} />}
         {modal === 'leave' && <><h2>Αποχώρηση από τη συνάντηση;</h2><p className="rm-muted">{isHost ? 'Μπορείς να φύγεις μόνο εσύ (η συνάντηση συνεχίζεται) ή να την τερματίσεις για όλους.' : 'Μπορείς να ξαναμπείς από τον ίδιο σύνδεσμο όσο η αίθουσα είναι ανοιχτή.'}</p>
           <div className="rm-mbtns"><button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>Ακύρωση</button>{isHost && <button type="button" className="btn btn-danger" onClick={() => leave(true)}>Τέλος για όλους</button>}<button type="button" className="btn btn-primary" onClick={() => leave(false)}>Αποχώρηση</button></div></>}
