@@ -23,7 +23,8 @@ export const POST = rroute(async (req) => {
   const [room] = await q(`insert into rooms(code,title,host_kind,host_ref,host_name,waiting,max_people,code_expires) values($1,$2,$3,$4,$5,$6,$7, now() + ($8 || ' hours')::interval) returning id, code, title`,
     [code, title, staff ? 'staff' : 'student', staff ? (staff.user_id || staff.id) : st.id, hostName, b.waiting !== false, cfg.maxPeople, String(cfg.codeHours)]);
   const [me] = await q("insert into room_people(room_id,name,color,role,status,token_hash) values($1,$2,$3,'host','in',$4) returning id", [room.id, hostName, COLORS[0], sha(token)]);
-  await q('insert into room_docs(room_id,title,body,sort) values($1,$2,$3,0),($1,$4,$5,1)', [room.id, 'Σημειώσεις', DOC_TEMPLATE(title), 'Πρόχειρο', '']);
+  // ένα κοινό άρθρο (για την εφημερίδα) + σημειώσεις της συνάντησης
+  await q("insert into room_docs(room_id,title,body,sort,kind) values($1,$2,'',0,'article'),($1,'Σημειώσεις',$3,1,'notes')", [room.id, title, DOC_TEMPLATE(title)]);
   await recordFail(key); // μετράει για το όριο δημιουργίας
   void clientIp;
   return json({ room, token, pid: me.id });

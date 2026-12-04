@@ -1,7 +1,10 @@
 import { json, body } from '@/lib/guard';
 import { q } from '@/lib/db';
 import { moderate } from '@/lib/community.mjs';
-import { rroute, roomAuth, emit, sendTo, pub, REACTIONS, cleanName } from '@/lib/rooms';
+import { rroute, roomAuth, emit, sendTo, pub, REACTIONS, cleanName, DOC_COLS } from '@/lib/rooms';
+import { mdToHtml } from '@/lib/md.mjs';
+import { cleanHtml } from '@/lib/sanitize';
+import { slugify } from '@/lib/util';
 
 export const dynamic = 'force-dynamic';
 const SIG = new Set(['offer', 'answer', 'ice', 'hello', 'bye']);
@@ -50,13 +53,33 @@ export const POST = rroute(async (req, { params }) => {
     case 'task_del': await q('delete from room_tasks where id=$1 and room_id=$2', [+b.id, id]); await emit(id, 'task_del', { id: +b.id, by: me.id }); return json({ ok: true });
     /* ---------- έγγραφα ---------- */
     case 'doc_new': {
-      const title = clip(b.title, 60).trim() || 'Νέο έγγραφο';
+      const kind = b.kind === 'notes' ? 'notes' : 'article', title = clip(b.title, 120).trim() || (kind === 'article' ? 'Νέο άρθρο' : 'Σημειώσεις');
       const [{ c }] = await q('select count(*)::int c from room_docs where room_id=$1', [id]); if (c >= 20) return json({ error: 'Έως 20 έγγραφα ανά αίθουσα.' }, 400);
-      const [d] = await q('insert into room_docs(room_id,title,sort) values($1,$2,$3) returning id, title, body, version', [id, title, c]);
-      await emit(id, 'doc', { d: { id: d.id, title: d.title, version: 0, body: '' }, by: me.id }); return json({ d });
+      const [d] = await q(`insert into room_docs(room_id,title,sort,kind) values($1,$2,$3,$4) returning ${DOC_COLS}`, [id, title, c, kind]);
+      await emit(id, 'doc', { d, by: me.id }); return json({ d });
+    }
+    case 'doc_meta': { // υπότιτλος / κατηγορία του κοινού άρθρου (τελευταία αλλαγή κερδίζει)
+      const sub = b.subtitle != null ? clip(b.subtitle, 240) : null, cat = b.category !== undefined ? (+b.category || null) : undefined;
+      const [d] = await q(`update room_docs set subtitle=coalesce($3, subtitle), category_id=case when $4::boolean then $5::int else category_id end where id=$1 and room_id=$2 returning id, subtitle, category_id`,
+        [+b.doc, id, sub, cat !== undefined, cat ?? null]);
+      if (d) await emit(id, 'doc_meta', { id: d.id, subtitle: d.subtitle, category_id: d.category_id, by: me.id }); return json({ ok: true });
+    }
+    case 'doc_submit': { // αποστολή του κοινού άρθρου στη σύνταξη ως ΠΡΟΧΕΙΡΟ (δεν δημοσιεύεται μόνο του)
+      if (me.role !== 'host') return json({ error: 'Μόνο ο οικοδεσπότης στέλνει το άρθρο στη σύνταξη.' }, 403);
+      const [d] = await q('select * from room_docs where id=$1 and room_id=$2', [+b.doc, id]); if (!d) return json({ error: 'Δεν βρέθηκε.' }, 404);
+      if (d.title.trim().length < 3 || d.body.trim().length < 40) return json({ error: 'Γράψτε πρώτα τίτλο και λίγο κείμενο (τουλάχιστον μια παράγραφο).' }, 400);
+      if (moderate(`${d.title}\n${d.subtitle}\n${d.body}`, { level: 'aggressive', soft: 'block' }).error) return json({ error: 'Το κείμενο έχει λέξεις που δεν επιτρέπονται.' }, 400);
+      const html = cleanHtml(mdToHtml(d.body)), authors = (await q("select name from room_people where room_id=$1 and status in ('in','left') order by joined_at", [id])).map((p) => p.name);
+      const note = `<p><em>Γράφτηκε ομαδικά στην αίθουσα «${me.room_title.replace(/[<>&"]/g, '')}» από: ${authors.join(', ').replace(/[<>&"]/g, '')}.</em></p>`;
+      let art = null;
+      if (d.article_id) [art] = await q("update articles set title=$2, subtitle=$3, content=$4, category_id=coalesce($5, category_id), updated_at=now() where id=$1 and status='draft' returning id", [d.article_id, d.title, d.subtitle, html + note, d.category_id]);
+      if (!art) [art] = await q("insert into articles(slug,title,subtitle,content,category_id,status,tags) values($1,$2,$3,$4,$5,'draft',$6) returning id",
+        [`${slugify(d.title) || 'arthro'}-${Date.now().toString(36)}`, d.title, d.subtitle, html + note, d.category_id, JSON.stringify(['ομαδικό άρθρο'])]);
+      const [u] = await q('update room_docs set article_id=$2, sent_at=now() where id=$1 returning id, article_id, sent_at', [d.id, art.id]);
+      await emit(id, 'doc_meta', { id: d.id, article_id: u.article_id, sent_at: u.sent_at, by: me.id }); return json({ ok: true, article: art.id });
     }
     case 'doc_rename': {
-      const title = clip(b.title, 60).trim(); if (!title) return json({ error: 'Δώσε τίτλο.' }, 400);
+      const title = clip(b.title, 120).trim(); if (!title) return json({ error: 'Δώσε τίτλο.' }, 400);
       const [d] = await q('update room_docs set title=$3 where id=$1 and room_id=$2 returning id, title', [+b.doc, id, title]);
       if (d) await emit(id, 'doc_title', { id: d.id, title: d.title }); return json({ ok: true });
     }

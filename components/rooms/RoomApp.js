@@ -25,7 +25,7 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
 export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png', siteName = '' }) {
   const api = useMemo(() => roomApi(session.roomId, session.token), [session.roomId, session.token]);
   const [phase, setPhase] = useState('loading'), [err, setErr] = useState('');
-  const [room, setRoom] = useState(null), [me, setMe] = useState(null), [people, setPeople] = useState([]), [docs, setDocs] = useState([]), [tasks, setTasks] = useState([]), [msgs, setMsgs] = useState([]);
+  const [room, setRoom] = useState(null), [me, setMe] = useState(null), [people, setPeople] = useState([]), [docs, setDocs] = useState([]), [cats, setCats] = useState([]), [tasks, setTasks] = useState([]), [msgs, setMsgs] = useState([]);
   const [live, setLive] = useState(false), [view, setView] = useState('meeting'), [panel, setPanel] = useState(null), [unread, setUnread] = useState(0);
   const [mic, setMic] = useState(false), [cam, setCam] = useState(false), [share, setShare] = useState(false), [hand, setHand] = useState(false);
   const [remote, setRemote] = useState({}), [conn, setConn] = useState({}), [floats, setFloats] = useState([]), [cursors, setCursors] = useState({});
@@ -34,6 +34,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   const root = useRef(null), mesh = useRef(null), seenE = useRef(new Set()), seenS = useRef(new Set()), lastE = useRef(0), lastS = useRef(0);
   const tracks = useRef({ audio: null, cam: null, screen: null }), syncs = useRef(new Map()), meRef = useRef(null), panelRef = useRef(null), ice = useRef([]), startedAt = useRef(Date.now());
   meRef.current = me; panelRef.current = panel;
+  const waitRef = useRef(false); waitRef.current = people.some((p) => p.status === 'waiting');
   const presentRef = useRef([]); presentRef.current = people.filter((p) => p.status === 'in').map((p) => p.id);
   const fns = useRef({}), liveRef = useRef(false); liveRef.current = live;
 
@@ -48,12 +49,12 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
       setRoom(s.room); setMe(s.me); setPeople(s.people); setTasks(s.tasks); setMsgs(s.msgs); ice.current = s.ice;
       lastE.current = Math.max(lastE.current, s.lastEvent); lastS.current = Math.max(lastS.current, s.lastSignal);
       const m = new Map(); for (const d of s.docs) { const old = syncs.current.get(d.id); if (old) { old.dead = true; } m.set(d.id, new DocSync({ api, doc: d, me: s.me.id, onText: () => setDocRev((x) => x + 1), onResync: () => toast('Το έγγραφο συγχρονίστηκε ξανά.') })); }
-      syncs.current = m; setDocs(s.docs.map(({ id, title }) => ({ id, title })));
+      syncs.current = m; setDocs(s.docs.map(({ body, version, ...meta }) => meta)); setCats(s.categories || []);
       saveSession({ ...session, title: s.room.title, host: s.me.role === 'host' });
       setPhase((p) => (p === 'in' ? 'in' : 'lobby'));
     } catch (e) {
       if (e.data?.gone || e.data?.ended || e.data?.kicked || e.data?.denied) dropSession(session.roomId);
-      setErr(e.message); setPhase(e.data?.ended ? 'ended' : e.data?.kicked ? 'kicked' : 'error');
+      setErr(e.message); setPhase(e.data?.ended ? 'ended' : e.data?.kicked ? 'kicked' : e.data?.network || e.status >= 500 ? 'neterr' : 'error');
     }
   }, [api]); // eslint-disable-line
   useEffect(() => { load(); }, [load]);
@@ -74,8 +75,9 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
       case 'react': { const id = Math.random(); setFloats((f) => [...f.slice(-14), { id, pid: d.pid, e: d.e, x: 10 + Math.random() * 80 }]); setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 2600); break; }
       case 'task': setTasks((ts) => { const i = ts.findIndex((x) => x.id === d.t.id); if (i < 0) return [...ts, d.t]; const n = [...ts]; n[i] = d.t; return n; }); break;
       case 'task_del': setTasks((ts) => ts.filter((x) => x.id !== d.id)); break;
-      case 'doc': if (!syncs.current.has(d.d.id)) { syncs.current.set(d.d.id, new DocSync({ api, doc: d.d, me: myId, onText: () => setDocRev((x) => x + 1) })); setDocs((ds) => [...ds, { id: d.d.id, title: d.d.title }]); } break;
+      case 'doc': if (!syncs.current.has(d.d.id)) { syncs.current.set(d.d.id, new DocSync({ api, doc: d.d, me: myId, onText: () => setDocRev((x) => x + 1) })); setDocs((ds) => [...ds, (({ body, version, ...meta }) => meta)(d.d)]); } break;
       case 'doc_title': setDocs((ds) => ds.map((x) => (x.id === d.id ? { ...x, title: d.title } : x))); break;
+      case 'doc_meta': { const { id: did, by, _e, ...rest } = d; setDocs((ds) => ds.map((x) => (x.id === did ? { ...x, ...rest } : x))); break; }
       case 'doc_del': syncs.current.delete(d.id); setDocs((ds) => ds.filter((x) => x.id !== d.id)); break;
       case 'op': { const s = syncs.current.get(d.doc); if (s) s.server(d.v, d.op, d.pid, d.cid || null); if (d.sel && d.pid !== myId) setCursors((c) => ({ ...c, [d.pid]: { doc: d.doc, a: d.sel[0], b: d.sel[1], v: d.v, at: Date.now() } })); break; }
       case 'cursor': if (d.pid !== myId) setCursors((c) => ({ ...c, [d.pid]: { doc: d.doc, a: d.a, b: d.b, v: d.v, at: Date.now() } })); break;
@@ -99,7 +101,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   /* ---------- αναμονή έγκρισης ---------- */
   useEffect(() => {
     if (phase !== 'waiting') return;
-    const t = setInterval(async () => { try { const r = await api('/poll'); if (r.status === 'in') load(); } catch (e) { if (e.data?.denied) setPhase('denied'); else if (e.data?.ended) setPhase('ended'); } }, 2000);
+    const t = setInterval(async () => { try { const r = await api('/poll'); if (r.status === 'in') load(); } catch (e) { if (e.data?.denied) setPhase('denied'); else if (e.data?.ended) setPhase('ended'); } }, 1200);
     return () => clearInterval(t);
   }, [phase, api, load]);
 
@@ -112,7 +114,8 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
       try { const r = await api(`/poll?e=${lastE.current}&s=${lastS.current}`); if (!alive) return; r.events.forEach((e) => onEvent(e.name, { ...e.data, _e: e.id })); r.signals.forEach(onSignal); }
       catch (e) { if (e.data?.ended) setPhase('ended'); else if (e.data?.kicked) setPhase('kicked'); else if (e.data?.gone) { setErr(e.message); setPhase('error'); } }
     };
-    let t; const loop = async () => { await tick(); if (alive) t = setTimeout(loop, liveRef.current ? 5000 : 1200); };
+    // γρήγορος έλεγχος (1″) χωρίς Ably· με Ably κάθε 3″ ως δίχτυ ασφαλείας (και 1″ όταν κάποιος περιμένει έγκριση)
+    let t; const loop = async () => { await tick(); if (alive) t = setTimeout(loop, liveRef.current && !waitRef.current ? 3000 : 1000); };
     loop();
     return () => { alive = false; clearTimeout(t); stop(); };
   }, [phase, api, onEvent, onSignal]);
@@ -232,6 +235,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
   /* =============================== οθόνες εκτός αίθουσας =============================== */
   const Shell = ({ children }) => <div className="rm-shell"><div className="rm-shell-card">{children}</div></div>;
   if (phase === 'loading') return <Shell><div className="rm-spin" /><p>Σύνδεση στην αίθουσα…</p></Shell>;
+  if (phase === 'neterr') return <Shell><Mascot mood="confused" size={110} /><h2>Η σύνδεση δεν ολοκληρώθηκε</h2><p>{err}</p><div className="rm-shell-btns"><button type="button" className="btn btn-primary" onClick={() => { setPhase('loading'); load(); }}>Ξαναδοκίμασε</button></div></Shell>;
   if (phase === 'error' || phase === 'kicked' || phase === 'denied') return <Shell><Mascot mood="confused" size={120} /><h2>{phase === 'kicked' ? 'Βγήκες από την αίθουσα' : phase === 'denied' ? 'Δεν έγινε δεκτή η είσοδος' : 'Δεν ήταν δυνατή η είσοδος'}</h2><p>{phase === 'kicked' ? 'Ο οικοδεσπότης σε αφαίρεσε από τη συνάντηση.' : phase === 'denied' ? 'Ο οικοδεσπότης δεν σε δέχτηκε σε αυτή τη συνάντηση.' : err}</p><button type="button" className="btn btn-primary" onClick={() => { dropSession(session.roomId); onExit(true); }}>Επιστροφή</button></Shell>;
   if (phase === 'ended') return <Shell><Mascot mood="wave" size={120} /><h2>Η συνάντηση τελείωσε</h2><p>Ευχαριστούμε που ήρθες!{room && ' Μπορείς να κατεβάσεις τα πρακτικά (έγγραφα, εργασίες, συνομιλία) πριν φύγεις.'}</p><div className="rm-shell-btns">{room && docs.length > 0 && <button type="button" className="btn btn-ghost" onClick={download}><I d={PATH.dl} s={18} /> Κατέβασε τα πρακτικά</button>}<button type="button" className="btn btn-primary" onClick={() => { stopAll(); onExit(true); }}>Κλείσιμο</button></div></Shell>;
   if (phase === 'waiting') return <Shell><Mascot mood="reading" size={120} /><h2>Περιμένεις να σε βάλει ο οικοδεσπότης</h2><p>Αίθουσα «{room?.title}». Μόλις σε δεχτεί, θα μπεις αυτόματα.</p><div className="rm-dots"><i /><i /><i /></div><button type="button" className="btn btn-ghost" onClick={() => leave(false)}>Ακύρωση</button></Shell>;
@@ -283,7 +287,7 @@ export default function RoomApp({ session, onExit, logo = '/brand/logo_text.png'
           ) : (
             <div className="rm-cw-wrap">
               <div className="rm-mini">{tiles.map((t) => <Tile key={t.p.id} {...tileProps(t)} mini />)}</div>
-              <CoWork api={api} me={me} people={present} docs={docs} syncs={syncs.current} rev={docRev} tasks={tasks} cursors={cursors} isHost={isHost} onToast={toast} onDownload={download} />
+              <CoWork api={api} categories={cats} me={me} people={present} docs={docs} syncs={syncs.current} rev={docRev} tasks={tasks} cursors={cursors} isHost={isHost} onToast={toast} onDownload={download} />
             </div>
           )}
           <div className="rm-floats" aria-hidden="true">{floats.map((f) => <span key={f.id} style={{ left: `${f.x}%` }}><b>{f.e}</b><small>{people.find((p) => p.id === f.pid)?.name}</small></span>)}</div>

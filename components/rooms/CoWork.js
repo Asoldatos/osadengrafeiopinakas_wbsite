@@ -2,116 +2,171 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../Icons';
 import { fromDiff, transformIndex } from '@/lib/ot.mjs';
+import { mdToHtml, words } from '@/lib/md.mjs';
 
 /* =====================================================================================
-   Co-Work: κοινά έγγραφα (ζωντανή συγγραφή με κέρσορες των άλλων) + κοινές εργασίες.
+   Co-Work: η ομάδα γράφει ΜΑΖΙ ΑΡΘΡΑ για την εφημερίδα (τίτλος, υπότιτλος, κατηγορία, κείμενο με
+   μορφοποίηση), βλέπει ζωντανά τι γράφει ο καθένας και, όταν είναι έτοιμο, ο οικοδεσπότης το στέλνει
+   στη σύνταξη ως πρόχειρο. Υπάρχουν και απλές «Σημειώσεις» για τη συνάντηση, και κοινές εργασίες.
    ===================================================================================== */
-export default function CoWork({ api, me, people, docs, syncs, rev, tasks, cursors, isHost, onToast, onDownload }) {
-  const [docId, setDocId] = useState(docs[0]?.id), [tab, setTab] = useState('docs'), [rename, setRename] = useState(null);
+export default function CoWork({ api, me, people, docs, syncs, rev, tasks, cursors, isHost, onToast, onDownload, categories = [] }) {
+  const [docId, setDocId] = useState(docs[0]?.id), [tab, setTab] = useState('docs'), [menu, setMenu] = useState(false);
   useEffect(() => { if (!docs.some((d) => d.id === docId)) setDocId(docs[0]?.id); }, [docs, docId]);
-  const sync = syncs.get(docId);
-  const newDoc = async () => { try { const r = await api('/act', { method: 'POST', body: { type: 'doc_new', title: `Έγγραφο ${docs.length + 1}` } }); setDocId(r.d.id); setRename({ id: r.d.id, title: r.d.title }); } catch (e) { onToast(e.message, 'err'); } };
-  const saveTitle = async (e) => { e?.preventDefault(); const r = rename; setRename(null); if (!r?.title.trim()) return; try { await api('/act', { method: 'POST', body: { type: 'doc_rename', doc: r.id, title: r.title } }); } catch (x) { onToast(x.message, 'err'); } };
+  const doc = docs.find((d) => d.id === docId), sync = syncs.get(docId);
+  const newDoc = async (kind) => { setMenu(false); try { const r = await api('/act', { method: 'POST', body: { type: 'doc_new', kind, title: kind === 'article' ? 'Νέο άρθρο' : 'Σημειώσεις' } }); setDocId(r.d.id); } catch (e) { onToast(e.message, 'err'); } };
   const delDoc = async (id) => { try { await api('/act', { method: 'POST', body: { type: 'doc_del', doc: id } }); } catch (x) { onToast(x.message, 'err'); } };
   const editors = (id) => people.filter((p) => p.id !== me.id && cursors[p.id]?.doc === id && Date.now() - cursors[p.id].at < 20000);
   const openTasks = tasks.filter((t) => !t.done).length;
   return (
     <div className={`cw cw-tab-${tab}`}>
-      <div className="cw-mtabs" role="tablist"><button type="button" role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Έγγραφα</button><button type="button" role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>Εργασίες <em>{openTasks}</em></button></div>
-      <section className="cw-docs" aria-label="Κοινά έγγραφα">
+      <div className="cw-mtabs" role="tablist"><button type="button" role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Άρθρα & σημειώσεις</button><button type="button" role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>Εργασίες <em>{openTasks}</em></button></div>
+      <section className="cw-docs" aria-label="Κοινά άρθρα">
         <div className="cw-tabs" role="tablist">
           {docs.map((d) => (
             <div key={d.id} className={`cw-dtab${d.id === docId ? ' on' : ''}`}>
-              {rename?.id === d.id ? <form onSubmit={saveTitle}><input autoFocus value={rename.title} maxLength={60} onChange={(e) => setRename({ ...rename, title: e.target.value })} onBlur={saveTitle} aria-label="Τίτλος εγγράφου" /></form>
-                : <button type="button" role="tab" aria-selected={d.id === docId} onClick={() => setDocId(d.id)} onDoubleClick={() => setRename({ id: d.id, title: d.title })} title="Διπλό κλικ για μετονομασία">
-                  {d.title}{editors(d.id).length > 0 && <span className="cw-dots">{editors(d.id).slice(0, 3).map((p) => <i key={p.id} style={{ background: p.color }} />)}</span>}</button>}
-              {isHost && d.id === docId && docs.length > 1 && rename?.id !== d.id && <button type="button" className="cw-x" onClick={() => delDoc(d.id)} aria-label={`Διαγραφή ${d.title}`} title="Διαγραφή εγγράφου"><Icon name="x" size={14} /></button>}
+              <button type="button" role="tab" aria-selected={d.id === docId} onClick={() => setDocId(d.id)}>
+                <span className={`cw-kind ${d.kind === 'article' ? 'art' : 'notes'}`}>{d.kind === 'article' ? 'Άρθρο' : 'Σημ.'}</span>
+                <span className="cw-dt">{d.title || 'Χωρίς τίτλο'}</span>
+                {d.article_id && <Icon name="checks" size={14} className="cw-sent" title="Στάλθηκε στη σύνταξη" />}
+                {editors(d.id).length > 0 && <span className="cw-dots">{editors(d.id).slice(0, 3).map((p) => <i key={p.id} style={{ background: p.color }} />)}</span>}</button>
+              {isHost && d.id === docId && docs.length > 1 && <button type="button" className="cw-x" onClick={() => delDoc(d.id)} aria-label={`Διαγραφή ${d.title}`} title="Διαγραφή"><Icon name="x" size={14} /></button>}
             </div>))}
-          <button type="button" className="cw-new" onClick={newDoc} title="Νέο έγγραφο"><Icon name="plus" size={16} /></button>
+          <div className="cw-new-w"><button type="button" className="cw-new" onClick={() => setMenu(!menu)} title="Νέο άρθρο ή σημειώσεις" aria-expanded={menu}><Icon name="plus" size={16} /></button>
+            {menu && <div className="cw-newmenu"><button type="button" onClick={() => newDoc('article')}><b>Νέο άρθρο</b><small>Για την εφημερίδα: τίτλος, υπότιτλος, κείμενο</small></button><button type="button" onClick={() => newDoc('notes')}><b>Σημειώσεις</b><small>Πρακτικά, ιδέες, πρόχειρα</small></button></div>}</div>
           <span className="grow" />
-          <button type="button" className="cw-tool" onClick={onDownload} title="Κατέβασε όλα τα έγγραφα, τις εργασίες και τη συνομιλία"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>Πρακτικά</span></button>
+          <button type="button" className="cw-tool" onClick={onDownload} title="Κατέβασε όλα τα κείμενα, τις εργασίες και τη συνομιλία"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>Πρακτικά</span></button>
         </div>
-        {sync ? <DocEditor key={docId} sync={sync} me={me} people={people} cursors={cursors} api={api} editors={editors(docId)} rev={rev} /> : <p className="cw-empty">Δεν υπάρχουν έγγραφα.</p>}
+        {sync && doc ? <DocEditor key={docId} doc={doc} sync={sync} me={me} people={people} cursors={cursors} api={api} editors={editors(docId)} categories={categories} isHost={isHost} onToast={onToast} /> : <p className="cw-empty">Δεν υπάρχουν κείμενα.</p>}
       </section>
       <Tasks api={api} tasks={tasks} people={people} onToast={onToast} />
     </div>
   );
 }
 
-/* ---------------- επεξεργαστής κοινού εγγράφου ---------------- */
-function DocEditor({ sync, me, people, cursors, api, editors }) {
-  const ta = useRef(null), mirror = useRef(null), curs = useRef({}), lastSent = useRef(''), sendT = useRef(0), [stats, setStats] = useState({ w: 0 }), [saved, setSaved] = useState(true);
+/* ---------------- κοινός επεξεργαστής (άρθρο ή σημειώσεις) ---------------- */
+const TOOLS = [
+  ['h2', 'Τίτλος ενότητας', 'Τ'], ['h3', 'Υπότιτλος', 'τ'], ['sep'], ['b', 'Έντονα', 'B'], ['i', 'Πλάγια', 'I'], ['u', 'Υπογράμμιση', 'U'], ['sep'],
+  ['ul', 'Λίστα'], ['ol', 'Αριθμημένη λίστα'], ['quote', 'Παράθεμα'], ['link', 'Σύνδεσμος'], ['hr', 'Διαχωριστική γραμμή'],
+];
+const TI = { ul: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01', ol: 'M10 6h10M10 12h10M10 18h10M4 5h1.5v4M4 9h3M4 14.5c0-1 2.8-1 2.8.3 0 1-2.8 2.2-2.8 3.2h3', quote: 'M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6', link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', hr: 'M4 12h16' };
+function DocEditor({ doc, sync, me, people, cursors, api, editors, categories, isHost, onToast }) {
+  const article = doc.kind === 'article';
+  const ta = useRef(null), mirror = useRef(null), curs = useRef({}), lastSent = useRef(''), sendT = useRef(0);
+  const [text, setText] = useState(sync.text), [saved, setSaved] = useState(true), [mode, setMode] = useState(article ? 'split' : 'write'), [sending, setSending] = useState(false);
+  const [title, setTitle] = useState(doc.title), [sub, setSub] = useState(doc.subtitle || ''), tT = useRef(0), sT = useRef(0), focus = useRef('');
+  useEffect(() => { if (focus.current !== 'title') setTitle(doc.title); }, [doc.title]);
+  useEffect(() => { if (focus.current !== 'sub') setSub(doc.subtitle || ''); }, [doc.subtitle]);
   const paint = () => {
     const t = ta.current, m = mirror.current; if (!t || !m) return;
-    const text = t.value, marks = [];
-    for (const p of people) { const c = curs.current[p.id]; if (!c || p.id === me.id) continue; const a = Math.min(text.length, Math.max(0, Math.min(c.a, c.b))), b = Math.min(text.length, Math.max(c.a, c.b)); marks.push({ p, a, b }); }
+    const tx = t.value, marks = [];
+    for (const p of people) { const c = curs.current[p.id]; if (!c || p.id === me.id) continue; const a = Math.min(tx.length, Math.max(0, Math.min(c.a, c.b))), b = Math.min(tx.length, Math.max(c.a, c.b)); marks.push({ p, a, b }); }
     marks.sort((x, y) => x.a - y.a);
-    m.textContent = '';
-    let pos = 0;
+    m.textContent = ''; let pos = 0;
     const add = (s) => { if (s) m.appendChild(document.createTextNode(s)); };
     for (const k of marks) {
       if (k.a < pos) continue;
-      add(text.slice(pos, k.a));
-      if (k.b > k.a) { const mk = document.createElement('mark'); mk.style.setProperty('--pc', k.p.color); mk.textContent = text.slice(k.a, k.b); m.appendChild(mk); pos = k.b; } else pos = k.a;
+      add(tx.slice(pos, k.a));
+      if (k.b > k.a) { const mk = document.createElement('mark'); mk.style.setProperty('--pc', k.p.color); mk.textContent = tx.slice(k.a, k.b); m.appendChild(mk); pos = k.b; } else pos = k.a;
       const c = document.createElement('span'); c.className = 'cw-caret'; c.style.setProperty('--pc', k.p.color); c.dataset.name = k.p.name; m.appendChild(c);
     }
-    add(text.slice(pos) + '\n');
-    m.scrollTop = t.scrollTop;
+    add(tx.slice(pos) + '\n'); m.scrollTop = t.scrollTop;
   };
-  const words = () => setStats({ w: (ta.current?.value.match(/[\p{L}\p{N}]+/gu) || []).length });
-  // αρχική τιμή + αλλαγές από τους άλλους (διατηρεί τη δική μας επιλογή/κέρσορα)
   useLayoutEffect(() => {
-    const t = ta.current; t.value = sync.text; paint(); words();
-    return sync.subscribe((text, op) => {
-      const focused = document.activeElement === t, s = t.selectionStart, e = t.selectionEnd, sc = t.scrollTop;
-      if (op) { for (const id in curs.current) { const c = curs.current[id]; curs.current[id] = { ...c, a: transformIndex(op, c.a), b: transformIndex(op, c.b) }; } }
-      t.value = text;
-      if (focused && op) { t.setSelectionRange(transformIndex(op, s), transformIndex(op, e)); }
-      t.scrollTop = sc; paint(); words();
+    const t = ta.current; if (t) t.value = sync.text; paint();
+    return sync.subscribe((tx, op) => {
+      setText(tx); const t2 = ta.current; if (!t2) return;
+      const focused = document.activeElement === t2, s = t2.selectionStart, e = t2.selectionEnd, sc = t2.scrollTop;
+      if (op) for (const id in curs.current) { const c = curs.current[id]; curs.current[id] = { a: transformIndex(op, c.a), b: transformIndex(op, c.b) }; }
+      t2.value = tx; if (focused && op) t2.setSelectionRange(transformIndex(op, s), transformIndex(op, e)); t2.scrollTop = sc; paint();
     });
-  }, [sync]); // eslint-disable-line
-  // κέρσορες που ήρθαν από τον διακομιστή
-  useEffect(() => { for (const p of people) { const c = cursors[p.id]; if (c && c.doc === sync.id) curs.current[p.id] = { a: c.a, b: c.b }; else if (c && c.doc !== sync.id) delete curs.current[p.id]; } paint(); }, [cursors, people]); // eslint-disable-line
-  useEffect(() => { const r = new ResizeObserver(paint); if (ta.current) r.observe(ta.current); return () => r.disconnect(); }, []); // eslint-disable-line
+  }, [sync, mode]); // eslint-disable-line
+  useEffect(() => { for (const p of people) { const c = cursors[p.id]; if (c && c.doc === sync.id) curs.current[p.id] = { a: c.a, b: c.b }; else if (c) delete curs.current[p.id]; } paint(); }, [cursors, people]); // eslint-disable-line
+  useEffect(() => { const r = new ResizeObserver(paint); if (ta.current) r.observe(ta.current); return () => r.disconnect(); }, [mode]); // eslint-disable-line
   useEffect(() => { const t = setInterval(() => setSaved(!sync.pending && !sync.buffer), 400); return () => clearInterval(t); }, [sync]);
   const sendCursor = () => {
     const t = ta.current; if (!t) return; const key = `${t.selectionStart}:${t.selectionEnd}`; if (key === lastSent.current) return;
     clearTimeout(sendT.current); sendT.current = setTimeout(() => { lastSent.current = key; api('/act', { method: 'POST', body: { type: 'cursor', doc: sync.id, a: t.selectionStart, b: t.selectionEnd, v: sync.v } }).catch(() => {}); }, 350);
   };
   const onInput = () => {
-    const t = ta.current, before = sync.text, after = t.value;
-    const op = fromDiff(before, after);
-    for (const id in curs.current) { const c = curs.current[id]; curs.current[id] = { ...c, a: transformIndex(op, c.a), b: transformIndex(op, c.b) }; }
-    sync.local(after, [t.selectionStart, t.selectionEnd]); lastSent.current = `${t.selectionStart}:${t.selectionEnd}`;
-    paint(); words(); setSaved(false);
+    const t = ta.current, op = fromDiff(sync.text, t.value);
+    for (const id in curs.current) { const c = curs.current[id]; curs.current[id] = { a: transformIndex(op, c.a), b: transformIndex(op, c.b) }; }
+    sync.local(t.value, [t.selectionStart, t.selectionEnd]); lastSent.current = `${t.selectionStart}:${t.selectionEnd}`; setText(t.value); paint(); setSaved(false);
+  };
+  /* ----- μορφοποίηση (Markdown από κάτω, ώστε να συγχρονίζεται σωστά για όλους) ----- */
+  const put = (str, selFrom, selTo) => { const t = ta.current; t.focus(); document.execCommand('insertText', false, str); if (selFrom != null) { const base = t.selectionStart - str.length; t.setSelectionRange(base + selFrom, base + (selTo ?? selFrom)); } };
+  const tool = (k) => {
+    const t = ta.current; if (!t) return; t.focus();
+    const s = t.selectionStart, e = t.selectionEnd, v = t.value, selTxt = v.slice(s, e);
+    const lineStart = v.lastIndexOf('\n', s - 1) + 1, lineEndIdx = v.indexOf('\n', e), lineEnd = lineEndIdx < 0 ? v.length : lineEndIdx;
+    const wrap = (m, ph) => { const inner = selTxt || ph; put(m + inner + m, m.length, m.length + inner.length); };
+    const prefixLines = (fn) => { t.setSelectionRange(lineStart, lineEnd); const block = v.slice(lineStart, lineEnd); const out = block.split('\n').map(fn).join('\n'); put(out); };
+    if (k === 'b') return wrap('**', 'έντονο κείμενο');
+    if (k === 'i') return wrap('*', 'πλάγιο κείμενο');
+    if (k === 'u') return wrap('__', 'υπογραμμισμένο');
+    if (k === 'h2' || k === 'h3') { const mk = k === 'h2' ? '## ' : '### '; return prefixLines((l) => (l.startsWith(mk) ? l.slice(mk.length) : mk + l.replace(/^#{1,4}\s+/, ''))); }
+    if (k === 'ul') return prefixLines((l) => (/^\s*[-*•]\s/.test(l) ? l.replace(/^\s*[-*•]\s/, '') : `- ${l}`));
+    if (k === 'ol') { let n = 0; return prefixLines((l) => (/^\s*\d+[.)]\s/.test(l) ? l.replace(/^\s*\d+[.)]\s/, '') : `${++n}. ${l}`)); }
+    if (k === 'quote') return prefixLines((l) => (l.startsWith('> ') ? l.slice(2) : `> ${l}`));
+    if (k === 'hr') { t.setSelectionRange(e, e); return put(`${v[e - 1] && v[e - 1] !== '\n' ? '\n' : ''}\n---\n\n`); }
+    if (k === 'link') { const txt = selTxt || 'κείμενο συνδέσμου'; const str = `[${txt}](https://)`; put(str, txt.length + 3, txt.length + 11); }
   };
   const onKeyDown = (e) => {
-    // Tab = εσοχή (όπως σε κανονικό επεξεργαστή), Enter σε λίστα = συνέχεια λίστας
     const t = e.currentTarget;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && ['b', 'i', 'u', 'k'].includes(e.key.toLowerCase())) { e.preventDefault(); tool(e.key.toLowerCase() === 'k' ? 'link' : e.key.toLowerCase()); return; }
     if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); return; }
     if (e.key === 'Enter' && !e.shiftKey) {
-      const s = t.selectionStart, line = t.value.slice(t.value.lastIndexOf('\n', s - 1) + 1, s), m = line.match(/^(\s*)(-|\*|•|\d+[.)]|\[[ x]\])\s+/);
+      const s = t.selectionStart, line = t.value.slice(t.value.lastIndexOf('\n', s - 1) + 1, s), m = line.match(/^(\s*)(-|\*|•|\d+[.)]|>|\[[ x]\])\s+/);
       if (m) {
         e.preventDefault();
-        if (line.trim() === m[0].trim()) { t.setSelectionRange(s - line.length, s); document.execCommand('insertText', false, ''); return; } // κενό στοιχείο → τέλος λίστας
+        if (line.trim() === m[0].trim()) { t.setSelectionRange(s - line.length, s); document.execCommand('insertText', false, ''); return; }
         const next = /^\d+/.test(m[2]) ? m[2].replace(/\d+/, (n) => String(+n + 1)) : m[2] === '[x]' ? '[ ]' : m[2];
         document.execCommand('insertText', false, `\n${m[1]}${next} `);
       }
     }
   };
+  /* ----- πεδία άρθρου (τελευταία αλλαγή κερδίζει) ----- */
+  const saveTitle = (v) => { setTitle(v); clearTimeout(tT.current); tT.current = setTimeout(() => v.trim() && api('/act', { method: 'POST', body: { type: 'doc_rename', doc: doc.id, title: v } }).catch((x) => onToast(x.message, 'err')), 500); };
+  const saveSub = (v) => { setSub(v); clearTimeout(sT.current); sT.current = setTimeout(() => api('/act', { method: 'POST', body: { type: 'doc_meta', doc: doc.id, subtitle: v } }).catch(() => {}), 500); };
+  const saveCat = (v) => api('/act', { method: 'POST', body: { type: 'doc_meta', doc: doc.id, category: v ? +v : 0 } }).catch(() => {});
+  const submit = async () => { setSending(true); try { await api('/act', { method: 'POST', body: { type: 'doc_submit', doc: doc.id } }); onToast(doc.article_id ? 'Το πρόχειρο στη σύνταξη ενημερώθηκε!' : 'Το άρθρο στάλθηκε στη σύνταξη ως πρόχειρο!'); } catch (x) { onToast(x.message, 'err'); } setSending(false); };
+  const w = words(text), mins = Math.max(1, Math.round(w / 200));
+  const catName = categories.find((c) => c.id === doc.category_id)?.name;
   return (
-    <div className="cw-ed">
+    <div className={`cw-ed cw-mode-${mode}${article ? ' is-article' : ''}`}>
       <div className="cw-ed-top">
+        <div className="cw-modes" role="tablist" aria-label="Προβολή">{[['write', 'Γραφή'], ['split', 'Δίπλα-δίπλα'], ['preview', article ? 'Όπως στην εφημερίδα' : 'Προβολή']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div>
         <span className={`cw-saved${saved ? '' : ' busy'}`}>{saved ? 'Αποθηκεύτηκε' : 'Αποθήκευση…'}</span>
-        <span className="cw-wc">{stats.w} λέξεις</span>
+        <span className="cw-wc">{w} λέξεις · ~{mins}′</span>
         <span className="grow" />
-        {editors.length > 0 ? <span className="cw-who"><span className="cw-avs">{editors.slice(0, 4).map((p) => <i key={p.id} style={{ '--pc': p.color }} title={p.name}>{p.name.slice(0, 1)}</i>)}</span>{editors.length === 1 ? `${editors[0].name} γράφει εδώ` : `${editors.length} άτομα γράφουν εδώ`}</span> : <span className="cw-who dim">Μόνο εσύ σε αυτό το έγγραφο</span>}
+        {editors.length > 0 ? <span className="cw-who"><span className="cw-avs">{editors.slice(0, 4).map((p) => <i key={p.id} style={{ '--pc': p.color }} title={p.name}>{p.name.slice(0, 1)}</i>)}</span>{editors.length === 1 ? `${editors[0].name} γράφει εδώ` : `${editors.length} γράφουν εδώ`}</span> : <span className="cw-who dim">Μόνο εσύ εδώ τώρα</span>}
       </div>
-      <div className="cw-paper">
-        <div ref={mirror} className="cw-text cw-mirror" aria-hidden="true" />
-        <textarea ref={ta} className="cw-text" spellCheck lang="el" onInput={onInput} onKeyDown={onKeyDown} onSelect={sendCursor} onKeyUp={sendCursor} onClick={sendCursor} onScroll={() => { if (mirror.current) mirror.current.scrollTop = ta.current.scrollTop; }}
-          placeholder="Γράψτε εδώ όλοι μαζί… Ό,τι γράφεις το βλέπουν αμέσως οι υπόλοιποι. Ξεκίνα γραμμή με «- » για λίστα ή «[ ] » για checklist." aria-label="Κοινό έγγραφο" />
+      <div className="cw-split">
+        {mode !== 'preview' && <div className="cw-write">
+          {article && <div className="cw-head">
+            <input className="cw-title" value={title} maxLength={120} placeholder="Τίτλος άρθρου" onFocus={() => { focus.current = 'title'; }} onBlur={() => { focus.current = ''; }} onChange={(e) => saveTitle(e.target.value)} aria-label="Τίτλος άρθρου" />
+            <input className="cw-sub" value={sub} maxLength={240} placeholder="Υπότιτλος: μια πρόταση που κάνει τον αναγνώστη να θέλει να διαβάσει" onFocus={() => { focus.current = 'sub'; }} onBlur={() => { focus.current = ''; }} onChange={(e) => saveSub(e.target.value)} aria-label="Υπότιτλος" />
+            {categories.length > 0 && <select className="cw-cat" value={doc.category_id || ''} onChange={(e) => saveCat(e.target.value)} aria-label="Κατηγορία"><option value="">Κατηγορία…</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+          </div>}
+          <div className="cw-fmt" role="toolbar" aria-label="Μορφοποίηση">{TOOLS.map((t, i) => t[0] === 'sep' ? <span key={i} className="cw-sep" /> : <button key={t[0]} type="button" title={t[1]} aria-label={t[1]} onMouseDown={(e) => e.preventDefault()} onClick={() => tool(t[0])} className={`cw-fb f-${t[0]}`}>{t[2] || <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={TI[t[0]]} /></svg>}</button>)}</div>
+          <div className="cw-paper">
+            <div ref={mirror} className="cw-text cw-mirror" aria-hidden="true" />
+            <textarea ref={ta} className="cw-text" spellCheck lang="el" onInput={onInput} onKeyDown={onKeyDown} onSelect={sendCursor} onKeyUp={sendCursor} onClick={sendCursor} onScroll={() => { if (mirror.current) mirror.current.scrollTop = ta.current.scrollTop; }}
+              placeholder={article ? 'Γράψτε εδώ το άρθρο, όλοι μαζί. Ό,τι γράφει ο καθένας εμφανίζεται αμέσως στους άλλους.\n\nΜε τα κουμπιά από πάνω βάζετε τίτλους ενοτήτων, έντονα, λίστες, παραθέματα και συνδέσμους. Δεξιά βλέπετε πώς θα φαίνεται στην εφημερίδα.' : 'Σημειώσεις της συνάντησης: θέματα, ιδέες, αποφάσεις…'} aria-label={article ? 'Κείμενο άρθρου' : 'Σημειώσεις'} />
+          </div>
+        </div>}
+        {mode !== 'write' && <div className="cw-preview">
+          <article className="cw-article">
+            {article && <>{catName && <span className="tag">{catName}</span>}<h1>{title || 'Τίτλος άρθρου'}</h1>{sub && <p className="cw-lede">{sub}</p>}
+              <p className="cw-by">Ομαδικό άρθρο · {people.map((p) => p.name).join(', ')}</p></>}
+            {text.trim() ? <div className="prose big" dangerouslySetInnerHTML={{ __html: mdToHtml(text) }} /> : <p className="cw-empty">Η προεπισκόπηση εμφανίζεται εδώ καθώς γράφετε.</p>}
+          </article>
+        </div>}
       </div>
+      {article && <div className="cw-foot">
+        {doc.article_id ? <span className="cw-sentmsg"><Icon name="checks" size={16} /> Στάλθηκε στη σύνταξη ως πρόχειρο{doc.sent_at ? ` (${new Date(doc.sent_at).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })})` : ''}. Οι συντάκτες το ελέγχουν και το δημοσιεύουν.</span>
+          : <span className="cw-hint">Όταν είναι έτοιμο, ο οικοδεσπότης το στέλνει στη σύνταξη. Δεν δημοσιεύεται αυτόματα.</span>}
+        {isHost && <button type="button" className="btn btn-primary sm" onClick={submit} disabled={sending}>{sending ? 'Αποστολή…' : doc.article_id ? 'Ενημέρωση στη σύνταξη' : 'Στείλε στη σύνταξη'}</button>}
+      </div>}
     </div>
   );
 }
