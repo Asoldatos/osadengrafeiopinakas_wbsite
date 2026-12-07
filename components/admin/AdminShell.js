@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Mascot from '../Mascot';
 import Toasts from './Toasts';
 import { api } from '@/lib/clientUpload';
@@ -20,12 +20,6 @@ export default function AdminShell({ user, children, tip }) {
   const path = usePathname(), router = useRouter(); const [open, setOpen] = useState(false);
   const on = (h) => (h === '/editor-panel' ? path === h : path.startsWith(h));
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); router.replace('/editor-panel/login'); router.refresh(); };
-  // Όσο είναι ανοιχτός ο πίνακας, «ξυπνάει» τα προγραμματισμένα ενημερωτικά που έφτασε η ώρα τους (πέρα από το καθημερινό cron).
-  useEffect(() => {
-    if (!can(user, 'newsletter')) return;
-    const tick = () => api('/api/admin/newsletter/tick', { method: 'POST', body: {} }).catch(() => {});
-    tick(); const id = setInterval(tick, 5 * 60 * 1000); return () => clearInterval(id);
-  }, [user]);
   return (
     <div className="adm">
       <aside className={`adm-side${open ? ' open' : ''}`}>

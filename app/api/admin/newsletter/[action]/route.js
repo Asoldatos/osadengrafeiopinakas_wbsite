@@ -5,7 +5,7 @@ import { sendMail } from '@/lib/mail.mjs';
 import { validEmail } from '@/lib/students.mjs';
 import { getTheme } from '@/lib/themeServer';
 import { themeAvailability } from '@/lib/themes.mjs';
-import { loadCampaign, render, startCampaign, processCampaign, status, runDue } from '@/lib/newsletterSend';
+import { loadCampaign, render, startCampaign, processCampaign, stopCampaign, status } from '@/lib/newsletterSend';
 
 export const maxDuration = 60;
 const csv = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -38,7 +38,7 @@ export const POST = route(async (req, { params }, user) => {
   need(user, 'newsletter');
   const b = await body(req), a = params.action;
   if (a === 'preview') { const d = await campaign(b.id); return json({ html: (await render(d, { name: 'Μαρία' })).html, warning: await themeWarning(d.c, d.c.scheduled_at ? new Date(d.c.scheduled_at) : new Date()) }); }
-  if (a === 'tick') return json({ ran: await runDue({ budgetMs: 15000 }) });     // «ξυπνάει» τα προγραμματισμένα όσο είναι ανοιχτός ο πίνακας
+  if (a === 'tick') return json({ ran: [] });   // καταργήθηκε: ο πίνακας ΔΕΝ ξεκινά πια αποστολές μόνος του     // «ξυπνάει» τα προγραμματισμένα όσο είναι ανοιχτός ο πίνακας
   if (a === 'test') {
     const to = String(b.to || '').trim().toLowerCase();
     if (!validEmail(to)) return json({ error: 'Συμπλήρωσε ένα έγκυρο email για τη δοκιμή.' }, 400);
@@ -52,7 +52,7 @@ export const POST = route(async (req, { params }, user) => {
   if (a === 'schedule') {
     const at = new Date(b.at);
     if (isNaN(at) || at.getTime() < Date.now() + 60000) return json({ error: 'Διάλεξε μια μελλοντική ημερομηνία και ώρα.' }, 400);
-    const r = await q("update campaigns set status='scheduled', scheduled_at=$2, updated_at=now() where id=$1 and status in ('draft','scheduled') returning id", [c.id, at.toISOString()]);
+    const r = await q("update campaigns set status='scheduled', scheduled_at=$2, scheduled_by=$3, updated_at=now() where id=$1 and status in ('draft','scheduled') returning id", [c.id, at.toISOString(), user.id]);
     if (!r.length) return json({ error: 'Αυτή η αποστολή δεν μπορεί πια να προγραμματιστεί.' }, 409);
     await logActivity(user, 'Προγραμματισμός ενημερωτικού', `${c.subject} → ${at.toISOString()}`);
     return json({ ok: true, warning: await themeWarning(c, at) });
@@ -67,6 +67,11 @@ export const POST = route(async (req, { params }, user) => {
     await q("update campaigns set status='sending' where id=$1 and status='sent'", [c.id]);
     await logActivity(user, 'Επανάληψη αποτυχημένων αποστολών', c.subject);
     return json({ ok: true });
+  }
+  if (a === 'stop') {
+    const st = await stopCampaign(c.id);
+    await logActivity(user, 'Διακοπή αποστολής ενημερωτικού', `${c.subject} (${st.sent} είχαν σταλεί)`);
+    return json(st);
   }
   if (a !== 'send') return json({ error: 'Άγνωστη ενέργεια.' }, 404);
   if (['draft', 'scheduled'].includes(c.status)) await startCampaign(c.id, user);

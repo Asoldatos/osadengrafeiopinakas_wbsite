@@ -31,6 +31,7 @@ export default function CampaignActions({ row, reload, canSend = true, myEmail =
   };
   const schedule = async () => { setBusy(true); setErr(''); try { const r = await api('/api/admin/newsletter/schedule', { method: 'POST', body: { id: row.id, at: new Date(at).toISOString() } }); toast(`Προγραμματίστηκε για ${ath(at)}`, 'celebrate'); if (r.warning) setTimeout(() => toast(r.warning, 'oops'), 600); setBusy(false); setM(null); reload?.(); } catch (e) { setErr(e.message); setBusy(false); } };
   const unschedule = async () => { if (!confirm('Να ακυρωθεί ο προγραμματισμός; Το μήνυμα θα γίνει ξανά πρόχειρο.')) return; try { await api('/api/admin/newsletter/unschedule', { method: 'POST', body: { id: row.id } }); toast('Ο προγραμματισμός ακυρώθηκε.'); reload?.(); } catch (e) { toast(e.message, 'oops'); } };
+  const stop = async () => { if (!confirm('Να σταματήσει ΤΩΡΑ η αποστολή; Όσοι δεν το έχουν λάβει ακόμα, δεν θα το λάβουν.')) return; try { await api('/api/admin/newsletter/stop', { method: 'POST', body: { id: row.id } }); toast('Η αποστολή σταμάτησε.'); reload?.(); setM(null); } catch (e) { toast(e.message, 'oops'); } };
   const retry = async () => { try { await api('/api/admin/newsletter/retry', { method: 'POST', body: { id: row.id } }); reload?.(); setM(null); toast('Οι αποτυχημένες αποστολές θα ξαναδοκιμαστούν. Πάτα ξανά «Αποστολή».'); } catch (e) { toast(e.message, 'oops'); } };
   const pct = prog && prog.total ? Math.round(((prog.sent + prog.failed) / prog.total) * 100) : 0, finished = prog && prog.remaining === 0;
   const editable = ['draft', 'scheduled'].includes(row.status);
@@ -41,6 +42,7 @@ export default function CampaignActions({ row, reload, canSend = true, myEmail =
       {!editable && <button type="button" className="btn btn-ghost sm" onClick={() => open('log')}>Αρχείο</button>}
       {canSend && editable && (row.status === 'scheduled' ? <button type="button" className="btn btn-ghost sm" onClick={unschedule}>Ακύρωση ⏰</button> : null)}
       {canSend && editable && <button type="button" className="btn btn-ghost sm" onClick={() => open('schedule')}>{row.status === 'scheduled' ? 'Αλλαγή ώρας' : '⏰ Προγραμματισμός'}</button>}
+      {canSend && row.status === 'sending' && <button type="button" className="btn btn-ghost sm" onClick={stop}>Διακοπή αποστολής</button>}
       {canSend && <button type="button" className="btn btn-primary sm" onClick={() => open('send')}>{editable ? 'Αποστολή τώρα' : row.status === 'sending' ? 'Συνέχεια αποστολής' : 'Αποτελέσματα'}</button>}
       {m && <div className="modal-back" onClick={close}><div className={`modal${m === 'preview' || m === 'log' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={row.subject} onClick={(e) => e.stopPropagation()}>
         <button type="button" className="modal-x" onClick={close} aria-label="Κλείσιμο">✕</button>
