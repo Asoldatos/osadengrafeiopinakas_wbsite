@@ -306,16 +306,20 @@ export default function RichEditor({ value, onChange, label = 'Κείμενο ά
             <button type="button" className="rx-tx" title="Τίτλος" onClick={() => setBlockType('h2')}>Τ</button><button type="button" className="rx-tx sm" title="Υπότιτλος" onClick={() => setBlockType('h3')}>Τ</button>
             <button type="button" title="Παράθεμα" onClick={() => setBlockType('quote')}><Ico n="quote" s={16} /></button><button type="button" title="Καθαρισμός" onClick={() => exec('removeFormat')}><Ico n="clear" s={16} /></button></>}
       </div>}
-      {linkPop && <form className="rx-linkpop" style={{ left: cx(linkPop.x, 230), top: linkPop.y }} onSubmit={(e) => { e.preventDefault(); applyLink(e.currentTarget.url.value); }}>
-        <input name="url" defaultValue={linkPop.url} autoFocus onFocus={(e) => e.target.select()} aria-label="Διεύθυνση συνδέσμου" placeholder="https://…" onKeyDown={(e) => e.key === 'Escape' && setLinkPop(null)} />
-        <button type="submit">Εφαρμογή</button><button type="button" className="ghost" onClick={() => setLinkPop(null)}>Άκυρο</button></form>}
+      {/* ΟΧΙ <form>: ο επεξεργαστής βρίσκεται μέσα στη φόρμα του άρθρου και μια εσωτερική φόρμα θα την υπέβαλλε (ανανέωση σελίδας) */}
+      {linkPop && <div className="rx-linkpop" role="dialog" aria-label="Σύνδεσμος" style={{ left: cx(linkPop.x, 230), top: linkPop.y }}>
+        <input name="url" defaultValue={linkPop.url} autoFocus onFocus={(e) => e.target.select()} aria-label="Διεύθυνση συνδέσμου" placeholder="https://…"
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setLinkPop(null); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyLink(e.currentTarget.value); } }} />
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); applyLink(e.currentTarget.parentElement.querySelector('input').value); }}>Εφαρμογή</button><button type="button" className="ghost" onClick={() => setLinkPop(null)}>Άκυρο</button></div>}
       {slash && slashItems.length > 0 && <div className="rx-slash" style={{ left: Math.min(slash.x, ww - 300), top: slash.y }} role="listbox" onMouseDown={(e) => e.preventDefault()}>
         <small>Εισαγωγή</small>
         {slashItems.map((it, i) => <button key={it.k} type="button" role="option" aria-selected={i === slash.i} className={i === slash.i ? 'on' : ''} onMouseEnter={() => setSlash({ ...slash, i })} onClick={() => runSlash(it)}>
           <span className="rx-si">{P[it.ic] ? <Ico n={it.ic} /> : <b>{it.ic}</b>}</span><span><b>{it.l}</b><em>{it.d}</em></span></button>)}</div>}
       {figPos && <div className="rx-figbar" style={{ left: cx(figPos.x, 170), top: Math.max(46, figPos.y - 10) }} key={figTick} onMouseDown={(e) => e.target.tagName !== 'INPUT' && e.preventDefault()}>
-        {altEdit !== null ? <form className="rx-altf" onSubmit={(e) => { e.preventDefault(); fig.querySelector('img')?.setAttribute('alt', e.currentTarget.alt.value.trim()); setAltEdit(null); emit(); }}>
-          <input name="alt" defaultValue={altEdit} autoFocus placeholder="Τι δείχνει η εικόνα; (για τυφλούς αναγνώστες και τη Google)" aria-label="Περιγραφή εικόνας" /><button type="submit">OK</button></form> : <>
+        {altEdit !== null ? <div className="rx-altf">
+          <input name="alt" defaultValue={altEdit} autoFocus placeholder="Τι δείχνει η εικόνα; (για τυφλούς αναγνώστες και τη Google)" aria-label="Περιγραφή εικόνας"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); fig.querySelector('img')?.setAttribute('alt', e.currentTarget.value.trim()); setAltEdit(null); emit(); } }} />
+          <button type="button" onClick={(e) => { fig.querySelector('img')?.setAttribute('alt', e.currentTarget.parentElement.querySelector('input').value.trim()); setAltEdit(null); emit(); }}>OK</button></div> : <>
           {[['img-left', 'alignL', 'Αριστερά, με κείμενο δίπλα'], ['img-center', 'alignC', 'Στο κέντρο'], ['img-wide', 'alignW', 'Σε όλο το πλάτος'], ['img-right', 'alignR', 'Δεξιά, με κείμενο δίπλα']].map(([c, n, t]) => <button key={c} type="button" title={t} className={fig.classList.contains(c) ? 'on' : ''} onClick={() => figAct(c)}><Ico n={n} s={17} /></button>)}<i />
           {editableImage(fig.querySelector('img')?.getAttribute('src')) && <button type="button" title="Επεξεργασία / περικοπή" onClick={() => figAct('edit')}><Ico n="crop" s={17} /></button>}
           <button type="button" title="Περιγραφή εικόνας (alt)" className={fig.querySelector('img')?.getAttribute('alt') ? 'on' : ''} onClick={() => figAct('alt')}><Ico n="alt" s={17} /></button>
