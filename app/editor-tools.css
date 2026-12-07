@@ -167,3 +167,12 @@
 .tuted-frame [contenteditable="true"]:hover{box-shadow:0 0 0 2px rgba(44,94,74,.18)}
 .tuted-frame [contenteditable="true"]:focus{box-shadow:0 0 0 2px #2C5E4A;background:rgba(242,194,48,.08)}
 .tuted-frame [contenteditable="true"]:empty::before{content:attr(data-ph);color:#A3ABA7;font-style:italic}
+.tuted-modes{display:inline-flex;background:#F2EEE4;border-radius:10px;padding:3px;margin-right:6px}
+.tuted-modes button{border:0;background:none;border-radius:8px;padding:7px 12px;font:800 .82rem var(--font-ui);color:#4A5550;cursor:pointer}
+.tuted-modes button.on{background:#fff;color:#17201C;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+/* «Επεξεργασία στη σελίδα»: η σελίδα του οδηγού σε όλο το πλάτος, γράφεις πάνω της */
+.tuted-grid.is-live{display:block!important}
+.tuted-grid.is-live .tuted-list{display:none}
+.tuted-grid.is-live .tuted-prev{position:static!important;max-width:820px;margin:0 auto}
+.tuted-grid.is-live .tuted-frame{max-height:none!important;overflow:visible!important;background:#fff;border:1px solid #E6E0D2;border-radius:14px;padding:clamp(18px,4vw,44px);box-shadow:0 20px 40px -26px rgba(23,32,28,.3)}
+.tuted-grid.is-live .tut-compact{font-size:1.05rem}

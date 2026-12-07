@@ -11,7 +11,7 @@ const PAGES = [['/', 'Αρχική'], ['/articles', 'Άρθρα'], ['/editions',
 export default function TutorialEditor({ f, value, onChange, form }) {
   const bl = Array.isArray(value) ? value : [];
   const [open, setOpen] = useState(() => new Set(bl.length <= 6 ? bl.map((_, i) => i) : [0]));
-  const [active, setActive] = useState(null), [ins, setIns] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null), [showTpl, setShowTpl] = useState(false);
+  const [live, setLive] = useState(true), [active, setActive] = useState(null), [ins, setIns] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null), [showTpl, setShowTpl] = useState(false);
   const refs = useRef({});
   // παλιοί οδηγοί (απλό κείμενο) → μορφοποιημένο κείμενο, μία φορά
   useEffect(() => { if (bl.some((b) => b.text && !b.html)) onChange(bl.map((b) => (b.text && !b.html ? { ...b, html: renderText(b.text), text: undefined } : b))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,6 +41,7 @@ export default function TutorialEditor({ f, value, onChange, form }) {
       <div className="tuted-top">
         <label>{f.label}<small>{bl.length} μπλοκ · {steps} βήματα. Τα βήματα αριθμούνται μόνα τους. Πάτα ＋ ανάμεσα στα μπλοκ ή σύρε το ⠿ για αλλαγή σειράς.</small></label>
         <div className="row wrap">
+          <span className="tuted-modes" role="tablist"><button type="button" role="tab" aria-selected={live} className={live ? 'on' : ''} onClick={() => setLive(true)}>Επεξεργασία στη σελίδα</button><button type="button" role="tab" aria-selected={!live} className={!live ? 'on' : ''} onClick={() => setLive(false)}>Μπλοκ</button></span>
           <button type="button" className="btn btn-ghost sm" onClick={() => setShowTpl(!showTpl)} aria-expanded={showTpl}>📋 Πρότυπα</button>
           <button type="button" className="btn btn-ghost sm" onClick={() => setOpen(new Set(bl.map((_, i) => i)))}>Άνοιγμα όλων</button>
           <button type="button" className="btn btn-ghost sm" onClick={() => setOpen(new Set())}>Κλείσιμο όλων</button>
@@ -49,7 +50,7 @@ export default function TutorialEditor({ f, value, onChange, form }) {
       {(showTpl || !bl.length) && (
         <div className="tuted-tpls">{TUT_TEMPLATES.map((t) => <button key={t.id} type="button" className="tuted-tpl" onClick={() => useTpl(t)}><span aria-hidden="true">{t.icon}</span><b>{t.label}</b><small>{t.desc}</small></button>)}</div>)}
 
-      <div className="tuted-grid">
+      <div className={`tuted-grid${live ? ' is-live' : ''}`}>
         <div className="tuted-list">
           <Adder at={0} />
           {bl.map((b, i) => {
