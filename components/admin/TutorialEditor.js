@@ -111,8 +111,8 @@ export default function TutorialEditor({ f, value, onChange, form }) {
           <datalist id="tut-pages">{PAGES.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</datalist>
         </div>
         <aside className="tuted-prev" aria-label="Ζωντανή προεπισκόπηση">
-          <div className="tuted-prev-h"><b>👀 Ζωντανή προεπισκόπηση</b><small>Πάτα ένα κομμάτι για να το επεξεργαστείς</small></div>
-          <div className="tuted-frame"><TutorialView t={{ ...(form || {}), blocks: bl }} vars={{ sender: '(email του site)' }} compact onPick={focus} active={active} /></div>
+          <div className="tuted-prev-h"><b>Ζωντανή επεξεργασία</b><small>Γράψε κατευθείαν πάνω στη σελίδα: τίτλοι, κείμενα, λεζάντες, κουμπιά. Ctrl+B έντονα, Ctrl+I πλάγια.</small></div>
+          <div className="tuted-frame"><TutorialView t={{ ...(form || {}), blocks: bl }} vars={{ sender: '(email του site)' }} compact onPick={setActive} active={active} onEdit={upd} /></div>
         </aside>
       </div>
     </div>

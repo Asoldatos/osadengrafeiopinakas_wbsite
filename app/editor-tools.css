@@ -162,3 +162,8 @@
 @media (max-width:980px){.studio-b{grid-template-columns:1fr;overflow-y:auto}.studio-main{overflow:visible;padding:22px 14px 30px}.studio-side{overflow:visible;border-left:0;border-top:1px solid #E6E0D2}}
 .adm .studio-title,.adm .studio-sub,.studio-title,.studio-sub{resize:none!important}
 .prose :is(h2,h3,aside.callout,blockquote,hr,ul,ol){clear:both}.rx-body :is(h2,h3,aside.callout,blockquote,hr){clear:both}
+/* ζωντανή επεξεργασία οδηγών */
+.tuted-frame [contenteditable="true"]{outline:none;border-radius:6px;transition:box-shadow .15s,background .15s;cursor:text}
+.tuted-frame [contenteditable="true"]:hover{box-shadow:0 0 0 2px rgba(44,94,74,.18)}
+.tuted-frame [contenteditable="true"]:focus{box-shadow:0 0 0 2px #2C5E4A;background:rgba(242,194,48,.08)}
+.tuted-frame [contenteditable="true"]:empty::before{content:attr(data-ph);color:#A3ABA7;font-style:italic}
