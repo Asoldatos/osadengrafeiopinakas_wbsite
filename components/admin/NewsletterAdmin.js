@@ -5,7 +5,7 @@ import CampaignActions from './CampaignActions';
 const MOODS = { wave: 'Χαιρετά', happy: 'Χαρούμενος', celebrate: 'Πανηγυρίζει', reading: 'Διαβάζει', confused: 'Μπερδεμένος', phone: 'Με κινητό', work: 'Δουλεύει (με κράνος)', oops: 'Ωχ!' };
 const fields = [
   { k: 'subject', label: 'Θέμα του email', t: 'text' }, { k: 'preheader', label: 'Σύντομη περίληψη (φαίνεται δίπλα στο θέμα στα εισερχόμενα)', t: 'text' },
-  { k: 'theme_slug', label: 'Θέμα εμφάνισης του email', t: 'select', opts: [{ v: '', l: 'Κανονικό' }, { v: 'christmas', l: '🎄 Χριστουγεννιάτικο (κόκκινο/πράσινο, Κιμωλάκης-Άγιος Βασίλης)' }] },
+  { k: 'theme_slug', label: 'Θέμα εμφάνισης του email', t: 'select', opts: [{ v: '', l: 'Κανονικό' }] },
   { k: 'header_image', label: 'Εικόνα κεφαλίδας (προαιρετική, π.χ. χριστουγεννιάτικο banner ή λογότυπο)', t: 'image', noVideo: true },
   { k: 'body_html', label: 'Κείμενο (τίτλοι, περιγραφές, εικόνες)', t: 'html' },
   { k: 'mascot_mood', label: 'Διάθεση του Κιμωλάκη', t: 'select', opts: Object.entries(MOODS).map(([v, l]) => ({ v, l })) },

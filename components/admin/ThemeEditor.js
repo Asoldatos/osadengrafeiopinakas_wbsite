@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { api, toast, uploadAudio, isAudioFile } from '@/lib/clientUpload';
 import { Field, ImageField } from './Fields';
 import Mascot from '../Mascot';
@@ -40,10 +39,9 @@ function AudioUrl({ label, value, onChange }) {
 
 export default function ThemeEditor({ slug = 'christmas' }) {
   const [data, setData] = useState(null), [cfg, setCfg] = useState(null), [mode, setMode] = useState('auto'), [tab, setTab] = useState('general'), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false);
-  const [campaign, setCampaign] = useState(undefined), [seam, setSeam] = useState(null);
+  const [seam, setSeam] = useState(null);
   const load = useCallback(async () => {
     try { const d = await api(`/api/admin/themes/${slug}`); setData(d); setCfg(d.config); setMode(d.mode); setDirty(false); } catch (e) { toast(e.message, 'oops'); }
-    api('/api/admin/campaigns').then((r) => setCampaign(r.filter((c) => c.theme_slug === slug).sort((a, b) => b.id - a.id)[0] || null)).catch(() => setCampaign(null));
   }, [slug]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const h = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h); }, [dirty]);
@@ -147,11 +145,7 @@ export default function ThemeEditor({ slug = 'christmas' }) {
           {[['flash', 'Λάμψη τη στιγμή της μεταμόρφωσης'], ['confetti', 'Κομφετί στην αποκάλυψη'], ['skippable', 'Κουμπί «Παράλειψη» (και πλήκτρο Esc)'], ['particles.sparkles', 'Λάμψεις γύρω από τον Κιμωλάκη']].map(([k, l]) => <Field key={k} f={{ k: `tr-${k}`, label: l, t: 'bool' }} value={v(`transition.${k}`)} onChange={(x) => set(`transition.${k}`, x)} />)}
         </>}
 
-        {tab === 'newsletter' && <>
-          <p>Το χριστουγεννιάτικο newsletter έχει το κουμπί <b>«🎄 ΕΝΕΡΓΟΠΟΙΗΣΗ ΧΡΙΣΤΟΥΓΕΝΝΙΑΤΙΚΗΣ ΛΕΙΤΟΥΡΓΙΑΣ 🎄»</b>. Κάθε παραλήπτης παίρνει προσωπικό, υπογεγραμμένο σύνδεσμο (ισχύει 60 ημέρες) που τον φέρνει στο osaden.gr και ξεκινά αυτόματα τη μετάβαση — μία φορά ανά επίσκεψη.</p>
-          {campaign === undefined ? <p className="muted">Φόρτωση…</p> : campaign ? <div className="card inner"><b>{campaign.subject}</b><br /><small className="muted">Κατάσταση: {({ draft: 'Πρόχειρο', scheduled: 'Προγραμματισμένο', sending: 'Σε αποστολή', sent: 'Εστάλη', failed: 'Απέτυχε' })[campaign.status] || campaign.status}{campaign.scheduled_at && campaign.status === 'scheduled' ? ` · ${new Date(campaign.scheduled_at).toLocaleString('el-GR', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Athens' })}` : ''}</small></div> : <p className="muted">Δεν υπάρχει ακόμα χριστουγεννιάτικο newsletter.</p>}
-          <Link className="btn btn-primary" href="/editor-panel/newsletter">💌 Επεξεργασία, προεπισκόπηση & προγραμματισμός</Link>
-        </>}
+        {tab === 'newsletter' && <p className="muted">Το χριστουγεννιάτικο ενημερωτικό έχει καταργηθεί. Το θέμα λειτουργεί κανονικά στον ιστότοπο.</p>}
       </div>
       {dirty && <div className="savebar"><span>Μη αποθηκευμένες αλλαγές</span><button type="button" className="btn btn-ghost sm" onClick={load}>Αναίρεση</button><button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => save()}>💾 Αποθήκευση</button></div>}
     </div>
