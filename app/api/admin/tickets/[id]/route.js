@@ -14,16 +14,17 @@ export const GET = route(async (_r, { params }) => {
   delete t.token_hash; delete t.ip_hash;
   return json({ ticket: t, thread: await ticketThread(t.id) });
 }, { perm: 'community' });
-/** Απάντηση της σύνταξης: αποθηκεύεται και στέλνεται με email στον αποστολέα (με νέο μυστικό σύνδεσμο). */
+/** Απάντηση της σύνταξης: αποθηκεύεται και στέλνεται με email στον αποστολέα (ο σύνδεσμος της συζήτησης μένει μόνιμος). */
 export const POST = route(async (req, { params }, user) => {
   const t = await get(+params.id); if (!t) return json({ error: 'Δεν βρέθηκε.' }, 404);
   const b = await body(req); const msg = cleanText(b.message, 6000).trim();
   if (msg.length < 2) return json({ error: 'Γράψε την απάντηση.' }, 400);
   await q("insert into ticket_replies(ticket_id, author, user_id, user_name, body) values($1,'staff',$2,$3,$4)", [t.id, user.user_id, user.name || user.username || 'Η σύνταξη', msg]);
   const status = b.close ? 'closed' : 'answered';
-  // νέο token σε κάθε απάντηση: ο παλιός σύνδεσμος παύει να ισχύει (λιγότερος κίνδυνος αν προωθηθεί κάποιο email)
+  // Μόνιμος σύνδεσμος: κάθε email έχει σύνδεσμο που ΠΑΝΤΑ ανοίγει την ίδια συζήτηση (οι παλιοί συνεχίζουν να ισχύουν).
   const token = randomToken(24);
-  await q('update tickets set status=$1, token_hash=$2, updated_at=now() where id=$3', [status, sha256(token), t.id]);
+  await q('insert into ticket_tokens(token_hash, ticket_id) values($1,$2) on conflict do nothing', [sha256(token), t.id]);
+  await q('update tickets set status=$1, updated_at=now() where id=$2', [status, t.id]);
   let mailed = false;
   if (mailConfigured()) {
     const site = await getSite().catch(() => ({ name: 'Όσα δεν γράφει ο πίνακας' }));

@@ -2,6 +2,7 @@ import './globals.css';
 import './ui-v2.css';
 import './editor-tools.css';
 import './rooms.css';
+import './giveaway.css';
 import { Comfortaa, Literata, Manrope } from 'next/font/google';
 import { getSite } from '@/lib/data';
 import { MascotProvider } from '@/components/Mascot';
