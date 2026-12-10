@@ -238,3 +238,18 @@
 .gwa-terms{font:500 .9rem/1.55 ui-monospace,Menlo,Consolas,monospace;width:100%;box-sizing:border-box}
 .gwa-etbl tr.ok td{background:#E6F4EC}.gwa-etbl tr.no td{opacity:.6}.gwa-etbl td{vertical-align:top}
 @media (max-width:760px){.gw-mystery .gw-banner-in{grid-template-columns:1fr}.gw-mbox{order:-1;min-height:180px}}
+/* ---------- δοκιμές σύνταξης ---------- */
+.gw-testbar{position:sticky;top:0;z-index:60;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px max(16px,env(safe-area-inset-left,0px));background:repeating-linear-gradient(135deg,#FFC21F 0 18px,#FFD45C 18px 36px);color:#2B2300;font:700 .88rem var(--font-ui,system-ui);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.gw-testbar b{background:#2B2300;color:#FFC21F;padding:3px 8px;border-radius:6px;letter-spacing:.08em}
+.gw-testbar.static{position:relative;border-radius:14px;margin:0 0 14px}.gw-testbar a{color:#2B2300;font-weight:900}
+.gw-testnote{padding:10px 12px;border-radius:10px;background:#FFF6D8;color:#5A4500}
+.gwa-test{display:grid;gap:16px}.gwa-test h3{margin-top:0}
+.gwa-checks{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.gwa-checks li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:#E6F4EC}
+.gwa-checks li.no{background:#FFF1E6}.gwa-checks li>span{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:#1D6B42;color:#fff}
+.gwa-checks li.no>span{background:#C2410C}.gwa-checks div{display:flex;flex-direction:column}.gwa-checks small{color:#7A4A0B}
+.gwa-states{gap:6px;margin:10px 0}.gwa-pv{margin:12px 0}.gwa-pv .gw-banner{margin:0}
+.gwa-res{padding:8px 12px;border-radius:10px;font-weight:800}.gwa-res.ok{background:#E6F4EC;color:#1D6B42}.gwa-res.no{background:#FCE9E7;color:#8A2316}
+.gwa-tlist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:.88rem}
+.gwa-tlist li{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:8px;background:#FBF9F4}.gwa-tlist small{margin-left:auto;color:#6B756F}
+.gwa-tlist span{font-weight:900}.gwa-tlist .ok{color:#1D6B42}.gwa-tlist .no{color:#B3261E}

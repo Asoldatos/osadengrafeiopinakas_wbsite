@@ -7,19 +7,26 @@ import { TICKET_KINDS } from '@/lib/community.mjs';
 import GiveawayCard from '../giveaway/GiveawayCard';
 
 /** Φόρμα επικοινωνίας → αίτημα (ticket) με αριθμό και σύνδεσμο παρακολούθησης. */
-export default function ContactForm({ student, initialKind = 'idea', giveaway = null }) {
+export default function ContactForm({ student, initialKind = 'idea', giveaway = null, testGiveawayId = 0 }) {
   const KINDS = Object.entries(TICKET_KINDS).filter(([k]) => k !== 'giveaway' || giveaway);
   const [f, setF] = useState({ kind: KINDS.some(([k]) => k === initialKind) ? initialKind : 'idea', name: student?.nickname || '', email: '', subject: '', message: '', consent: false, website: '', answers: [], terms: false });
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [done, setDone] = useState(null);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const send = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { setDone(await api('/api/contact', { method: 'POST', body: f })); } catch (x) { setErr(x.message); }
+    try {
+      // προεπισκόπηση της σύνταξης: η συμμετοχή γίνεται ΔΟΚΙΜΑΣΤΙΚΗ (δεν μετράει, δεν στέλνει email, δεν ανοίγει αίτημα)
+      if (testGiveawayId && f.kind === 'giveaway') {
+        if (!f.terms) throw new Error('Για να πάρεις μέρος, αποδέξου τους Όρους και Προϋποθέσεις του διαγωνισμού.');
+        const r = await api(`/api/admin/giveaways/${testGiveawayId}`, { method: 'POST', body: { a: 'test_entry', name: f.name, email: f.email, answers: f.answers } });
+        setDone({ ok: true, ref: 'ΔΟΚΙΜΗ', giveaway: true, test: true, correct: r.correct });
+      } else setDone(await api('/api/contact', { method: 'POST', body: f }));
+    } catch (x) { setErr(x.message); }
     setBusy(false);
   };
   if (done) return (
     <div className="cf-done card" role="status"><Mascot mood="celebrate" size={130} />
-      {done.giveaway ? <div><h2 className="h3">Μπήκες στην κλήρωση!</h2><p>Η συμμετοχή σου καταχωρίστηκε (#{done.ref}) με ώρα {new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}. Ο νικητής και το δώρο αποκαλύπτονται ζωντανά στο YouTube. Αν κερδίσεις, θα σου γράψουμε από το <b>{giveaway?.email || 'contact@osaden.gr'}</b>: κοίτα και στα <b>Ανεπιθύμητα (Spam)</b>.</p>
+      {done.giveaway ? <div>{done.test && <p className="gw-testnote"><b>ΔΟΚΙΜΗ:</b> οι λέξεις ήταν {done.correct === true ? 'ΣΩΣΤΕΣ' : done.correct === false ? 'ΛΑΘΟΣ' : 'αδύνατο να ελεγχθούν (δεν έχουν οριστεί οι σωστές)'}. Ο μαθητής δεν το βλέπει αυτό.</p>}<h2 className="h3">Η συμμετοχή σου καταχωρίστηκε!</h2><p>Η συμμετοχή σου καταχωρίστηκε (#{done.ref}) με ώρα {new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}. Ο νικητής και το δώρο αποκαλύπτονται ζωντανά στο YouTube. Αν κερδίσεις, θα σου γράψουμε από το <b>{giveaway?.email || 'contact@osaden.gr'}</b>: κοίτα και στα <b>Ανεπιθύμητα (Spam)</b>.</p>
         <div className="btns">{done.link && <Link className="btn btn-primary sm" href={done.link}>Η συζήτησή σου με τη σύνταξη</Link>}</div></div> :
       <div><h2 className="h3">Το μήνυμά σου στάλθηκε</h2><p>Ο αριθμός του αιτήματός σου είναι <b>#{done.ref}</b>. Σου στείλαμε email με έναν σύνδεσμο για να βλέπεις τις απαντήσεις μας.</p>
         <div className="btns">{done.link && <Link className="btn btn-primary sm" href={done.link}>Δες το αίτημα</Link>}<button type="button" className="btn btn-ghost sm" onClick={() => { setDone(null); setF((x) => ({ ...x, subject: '', message: '', answers: [] })); }}>Νέο μήνυμα</button></div></div>}

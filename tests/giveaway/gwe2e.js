@@ -23,7 +23,7 @@ const api = async (method, path, body) => { const r = await fetch(B + path, { me
   for (const [i, w] of ['Χιόνι', 'Κιμωλία', 'Δώρο'].entries()) await D.fill(`.cf-wgrid input >> nth=${i}`, w);
   await D.click('.cf button[type=submit]'); await D.waitForSelector('.cf .err'); ok(/Όρους/.test(await D.textContent('.cf .err')), 'χωρίς αποδοχή όρων δεν στέλνει');
   for (const c of await D.locator('.cf .chk input').all()) await c.check(); await D.screenshot({ path: O + '2-entry-form.png', fullPage: true });
-  await D.click('.cf button[type=submit]'); await D.waitForSelector('text=Μπήκες στην κλήρωση'); ok(true, 'συμμετοχή καταχωρίστηκε');
+  await D.click('.cf button[type=submit]'); await D.waitForSelector('text=Η συμμετοχή σου καταχωρίστηκε'); ok(true, 'συμμετοχή καταχωρίστηκε');
   for (const [n, e] of [['Γιώργος', 'gio@test.gr'], ['Μαρία', 'maria@test.gr'], ['Κώστας', 'kostas@test.gr']]) await fetch(B + '/api/contact', { method: 'POST', headers: { 'content-type': 'application/json', origin: B }, body: JSON.stringify({ kind: 'giveaway', name: n, email: e, consent: true, terms: true, answers: ['χιονι', 'κιμωλια', 'δωρο'] }) });
   await M.goto(B + '/contact'); await M.waitForSelector('.gw-banner'); await wait(500); await M.screenshot({ path: O + '3-contact-mobile.png', fullPage: true });
 
@@ -66,4 +66,4 @@ const api = async (method, path, body) => { const r = await fetch(B + path, { me
   await D.goto(B + path); await D.waitForSelector('.gw-done'); await wait(1200); await D.screenshot({ path: O + '16-done-desktop.png' });
   console.log('errors', D.errs, M.errs); ok(!D.errs.length && !M.errs.length, 'χωρίς σφάλματα JavaScript');
   console.log(`\n${pass} πέρασαν, ${fail} απέτυχαν`); await b.close(); process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error('FAILED', e.message.split('\n')[0]); process.exit(1); });
+})().catch((e) => { console.error('FAILED', e.message.split('\n').slice(0, 3).join(' | ')); process.exit(1); });

@@ -55,7 +55,7 @@ export const POST = route(async (req) => {
       if (c.test_sent >= 5 || await tooMany(`gwmail:${ip}`, 6, 60)) return json({ error: 'Στείλαμε ήδη αρκετά δοκιμαστικά. Έλεγξε και τα Ανεπιθύμητα (Spam).' }, 429);
       await recordFail(`gwmail:${ip}`);
       let sent = false;
-      if (mailConfigured()) { try { await sendMail({ to: email, ...giveawayTestEmail({ name: c.winner_name, from: cfg.email || 'contact@osaden.gr', siteName: site.name, base: baseUrl() }) }); sent = true; } catch (e) { console.error('gw test', e.message); } }
+      if (mailConfigured()) { try { const tm = giveawayTestEmail({ name: c.winner_name, from: cfg.email || 'contact@osaden.gr', siteName: site.name, base: baseUrl() }); await sendMail({ to: email, ...tm, subject: c.test ? `[ΔΟΚΙΜΗ] ${tm.subject}` : tm.subject }); sent = true; } catch (e) { console.error('gw test', e.message); } }
       await q('update giveaway_claims set test_sent=test_sent+1, contact=coalesce(contact,$2::jsonb) || $2::jsonb, updated_at=now() where id=$1', [c.id, JSON.stringify({ email })]);
       return json({ sent, configured: mailConfigured(), ...claimView(await claimByToken(b.t)) });
     }
@@ -75,8 +75,8 @@ export const POST = route(async (req) => {
       if (b.sure !== true || cleanText(b.typed, 60).trim().toLowerCase() !== card.toLowerCase()) return json({ error: `Για τελική επιβεβαίωση, γράψε ακριβώς «${card}».`, field: 'typed' }, 400);
       await q("update giveaway_claims set step='done', status='confirmed', confirmed_at=now(), updated_at=now() where id=$1 and step='review2'", [c.id]);
       const fresh = await claimByToken(b.t);
-      await alertStaff('Ο νικητής του giveaway διάλεξε δωροκάρτα', `${fresh.contact?.name} διάλεξε: ${card} (${fresh.value || fresh.prize}). Τηλέφωνο: ${fresh.contact?.phone} · Email: ${fresh.contact?.email}`, `/editor-panel/giveaways?id=${c.giveaway_id}`);
-      if (mailConfigured() && fresh.contact?.email) { try { await sendMail({ to: fresh.contact.email, ...giveawayConfirmedEmail({ name: fresh.contact.name, card, value: fresh.value || fresh.prize, phone: fmtPhone(cfg.phone || '6946335528'), siteName: site.name, base: baseUrl() }) }); } catch (e) { console.error('gw confirm', e.message); } }
+      if (!fresh.test) await alertStaff('Ο νικητής του giveaway διάλεξε δωροκάρτα', `${fresh.contact?.name} διάλεξε: ${card} (${fresh.value || fresh.prize}). Τηλέφωνο: ${fresh.contact?.phone} · Email: ${fresh.contact?.email}`, `/editor-panel/giveaways?id=${c.giveaway_id}`);
+      if (mailConfigured() && fresh.contact?.email) { try { const m = giveawayConfirmedEmail({ name: fresh.contact.name, card, value: fresh.value || fresh.prize, phone: fmtPhone(cfg.phone || '6946335528'), siteName: site.name, base: baseUrl() }); await sendMail({ to: fresh.contact.email, ...m, subject: fresh.test ? `[ΔΟΚΙΜΗ] ${m.subject}` : m.subject }); } catch (e) { console.error('gw confirm', e.message); } }
       return json(claimView(fresh));
     }
     default: return json({ error: 'Άγνωστη ενέργεια.' }, 400);

@@ -17,6 +17,9 @@ const YT = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="tr
  */
 export default function GiveawayCard({ g, compact = false }) {
   const when = fmtWhen(g.reveal_at);
+  // κρατά τυχόν παραμέτρους (π.χ. προεπισκόπηση της σύνταξης) όταν ανοίγει τη φόρμα συμμετοχής
+  const [href, setHref] = useState('/contact?kind=giveaway#cf');
+  useEffect(() => { try { const u = new URL(location.href); u.searchParams.set('kind', 'giveaway'); u.hash = 'cf'; setHref(u.pathname + u.search + u.hash); } catch {} }, []);
   if (compact) return (
     <div className={`gw gw-s-${g.style} gw-mini`} style={g.accent ? { '--gacc': g.accent } : undefined}>
       <div><p className="gw-kicker">Διαγωνισμός</p><b className="gw-mini-t">{g.words ? `Γράψε τις ${g.words} κρυμμένες λέξεις` : 'Γράψε τις κρυμμένες λέξεις'}</b>
@@ -41,7 +44,7 @@ export default function GiveawayCard({ g, compact = false }) {
             <li><span>Η <b>πρώτη</b> πλήρης και σωστή συμμετοχή κερδίζει.</span></li>
           </ol>
           <div className="gw-btns">
-            {g.open && <a className="gw-btn" href="/contact?kind=giveaway#cf">Στείλε τις λέξεις</a>}
+            {g.open && <a className="gw-btn" href={href}>Στείλε τις λέξεις</a>}
             {!g.open && !g.revealed && <span className="gw-closed">Οι συμμετοχές έκλεισαν</span>}
             {g.youtube && <a className="gw-btn ghost" href={g.youtube} target="_blank" rel="noopener noreferrer"><YT />{g.revealed ? 'Δες το live' : 'Το κανάλι μας'}</a>}
           </div>

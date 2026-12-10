@@ -42,6 +42,7 @@ export default function GiveawayClaim({ token }) {
   return (
     <div className={`gw gw-s-${g.style || 'festive'} gw-page`} style={g.accent ? { '--gacc': g.accent } : undefined}>
       <Sparkles /><Confetti run={d.step === 'done'} />
+      {d.test && <div className="gw-testbar" role="status"><b>ΔΟΚΙΜΗ</b> Δοκιμαστική σελίδα νικητή για τη σύνταξη: λειτουργεί κανονικά, αλλά τίποτα δεν παραγγέλνεται και δεν ειδοποιείται κανείς.</div>}
       <div className="gw-wrap" ref={top}>
         <header className="gw-hero">
           <GiftBox open={d.step === 'done'} size={130} />

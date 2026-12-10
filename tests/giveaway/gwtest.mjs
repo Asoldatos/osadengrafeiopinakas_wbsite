@@ -42,6 +42,17 @@ r = await req('PUT', `/api/admin/giveaways/${gid}`, { style: 'hack<script>', tit
 ok(r.j.giveaway.style === 'festive' && r.j.giveaway.cover === '' && r.j.giveaway.accent === '' && r.j.giveaway.config.youtube === '', 'καθαρισμός επικίνδυνων τιμών');
 await req('PUT', `/api/admin/giveaways/${gid}`, BASEG, { admin: true });
 
+console.log('Δοκιμή σύνταξης: προεπισκόπηση & δοκιμαστικές συμμετοχές');
+r = await req('GET', `/api/admin/giveaways/${gid}?preview=before`); ok(r.s === 401, 'προεπισκόπηση μόνο για τη σύνταξη (401 χωρίς σύνδεση)');
+r = await req('GET', `/api/admin/giveaways/${gid}?preview=before`, null, { admin: true }); ok(r.j.giveaway.open === true && r.j.giveaway.revealed === false && !('prize' in r.j.giveaway), 'προεπισκόπηση «πριν»: ανοιχτό, μυστήριο');
+r = await req('GET', `/api/admin/giveaways/${gid}?preview=closed`, null, { admin: true }); ok(r.j.giveaway.open === false && r.j.giveaway.revealed === false, 'προεπισκόπηση «έκλεισαν»');
+r = await req('GET', `/api/admin/giveaways/${gid}?preview=after`, null, { admin: true }); ok(r.j.giveaway.revealed === true && r.j.giveaway.prize === 'Δωροκάρτα 10 €', 'προεπισκόπηση «μετά το live»: φαίνεται το δώρο');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', name: 'Δοκιμή', answers: ['ΧΙΟΝΙ', 'κιμωλία ', 'δωρο'] }, { admin: true }); ok(r.s === 200 && r.j.correct === true, 'δοκιμαστική συμμετοχή: ο σύνταξη βλέπει «σωστές»');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', name: 'Δοκιμή', answers: ['χιόνι', 'πίνακας', 'δώρο'] }, { admin: true }); ok(r.j.correct === false, 'δοκιμαστική συμμετοχή με λάθος λέξη: «λάθος»');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', answers: ['χιόνι'] }, { admin: true }); ok(r.s === 400, 'δοκιμαστική με λέξεις που λείπουν → 400');
+ok(r.s === 400 && (await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true })).j.entries.length === 0, 'οι δοκιμές ΔΕΝ εμφανίζονται στις πραγματικές συμμετοχές');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r.s === 400, 'οι δοκιμές ΔΕΝ μετράνε ως πρώτη σωστή');
+
 console.log('Διαγωνισμός: συμμετοχές με λέξεις');
 const E = (name, email, answers, extra = {}) => req('POST', '/api/contact', { kind: 'giveaway', name, email, consent: true, terms: true, answers, ...extra });
 r = await E('Ελένη', 'eleni@test.gr', ['χιονι', 'κιμωλια', ''], {}); ok(r.s === 400, 'λείπει λέξη → 400');
@@ -105,4 +116,21 @@ ok((await req('GET', `/api/giveaway/claim?t=${T}`)).s === 404 && (await req('GET
 T = T2;
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'unlock' }, { admin: true }); ok(r.j.claims[0].step === 'choose', 'ξεκλείδωμα από τη σύνταξη');
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'status', status: 'hacked' }, { admin: true }); ok(r.s === 400, 'άκυρη κατάσταση → 400');
+console.log('Δοκιμή σύνταξης: δοκιμαστική σελίδα νικητή');
+const realBefore = (await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true })).j.claims;
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_claim', name: 'Δοκιμαστής', email: 'admin@test.gr', send: true }, { admin: true });
+ok(r.s === 200 && /\/giveaway\/[a-f0-9]{48}$/.test(r.j.link) && r.j.test.claims.length === 1, 'δημιουργία δοκιμαστικής σελίδας νικητή');
+ok(JSON.stringify(r.j.claims) === JSON.stringify(realBefore), 'ο πραγματικός νικητής δεν πειράζεται');
+const TT = tok(r.j.link); const TA = (a, x = {}) => req('POST', '/api/giveaway/claim', { t: TT, a, ...x });
+r = await req('GET', `/api/giveaway/claim?t=${TT}`); ok(r.j.test === true && r.j.phone === '6946335528', 'η σελίδα γράφει ΔΟΚΙΜΗ και δείχνει όλα όσα βλέπει ο νικητής');
+await TA('choose', { card: 'public' }); await TA('review1'); await TA('testmail', { email: 'admin@test.gr' });
+await TA('contact', { name: 'Δοκιμαστής', email: 'admin@test.gr', phone: '6900000000', mailCheck: 'inbox', callOk: true });
+r = await TA('confirm', { sure: true, typed: 'Public' }); ok(r.j.step === 'done' && r.j.test === true, 'όλη η διαδρομή μέχρι το τέλος');
+r = await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true });
+ok(r.j.test.claims[0].step === 'done' && r.j.test.claims[0].choice.id === 'public' && JSON.stringify(r.j.claims) === JSON.stringify(realBefore), 'φαίνεται στις δοκιμές, όχι στον νικητή');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'winner', winner_name: 'Νέος', winner_email: 'new@test.gr' }, { admin: true });
+ok(r.j.test.claims.length === 1 && r.j.claims.length === 1, 'ορισμός νέου νικητή δεν σβήνει τις δοκιμές');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_clear' }, { admin: true });
+ok(r.j.test.claims.length === 0 && r.j.test.entries.length === 0 && r.j.claims.length === 1 && r.j.entries.length === 4, 'καθαρισμός: σβήνει μόνο τις δοκιμές');
+ok((await req('GET', `/api/giveaway/claim?t=${TT}`)).s === 404, 'ο δοκιμαστικός σύνδεσμος σταματά');
 console.log(`\n${pass} πέρασαν, ${fail} απέτυχαν`); process.exit(fail ? 1 : 0);

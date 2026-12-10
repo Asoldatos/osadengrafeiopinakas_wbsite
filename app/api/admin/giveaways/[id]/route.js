@@ -7,13 +7,23 @@ import { getSite } from '@/lib/data';
 import { sendMail, mailConfigured, baseUrl } from '@/lib/mail.mjs';
 import { giveawayWinnerEmail } from '@/lib/emails.mjs';
 import { cleanGiveaway, EMAIL_RE, checkAnswers } from '@/lib/giveaway.mjs';
+import { publicGiveaway } from '@/lib/giveaways';
 export const dynamic = 'force-dynamic';
 
 const one = async (id) => { const r = await q('select * from giveaways where id=$1', [id]); if (!r[0]) throw json({ error: 'Δεν βρέθηκε.' }, 404); return r[0]; };
-const claims = (id) => q('select id, entry_id, winner_name, winner_email, headline, message, value, step, choice, contact, mail_check, status, confirmed_at, staff_note, created_at, updated_at from giveaway_claims where giveaway_id=$1 order by id desc', [id]);
-const detail = async (id) => ({ giveaway: await one(id), entries: await q('select id, ticket_id, name, email, answers, correct, verdict, created_at from giveaway_entries where giveaway_id=$1 order by created_at, id', [id]), claims: await claims(id) });
+const CL = 'select id, entry_id, winner_name, winner_email, headline, message, value, step, choice, contact, mail_check, status, confirmed_at, staff_note, created_at, updated_at from giveaway_claims where giveaway_id=$1';
+const claims = (id) => q(`${CL} and not test order by id desc`, [id]);
+const testClaims = (id) => q(`${CL} and test order by id desc`, [id]);
+const EN = 'select id, ticket_id, name, email, answers, correct, verdict, created_at from giveaway_entries where giveaway_id=$1';
+/** Πλήρης εικόνα για τον πίνακα. Οι ΔΟΚΙΜΑΣΤΙΚΕΣ συμμετοχές/σελίδες νικητή κρατιούνται χωριστά και δεν μετράνε ποτέ στον διαγωνισμό. */
+const detail = async (id) => ({ giveaway: await one(id), entries: await q(`${EN} and not test order by created_at, id`, [id]), claims: await claims(id),
+  test: { entries: await q(`${EN} and test order by id desc`, [id]), claims: await testClaims(id) }, mail: mailConfigured() });
 
-export const GET = route(async (_r, { params }) => json(await detail(+params.id)), { perm: 'community' });
+export const GET = route(async (req, { params }) => {
+  const st = new URL(req.url).searchParams.get('preview');   // προεπισκόπηση της δημόσιας κάρτας σε κάθε κατάσταση
+  if (st) return json({ giveaway: publicGiveaway(await one(+params.id), ['before', 'closed', 'after'].includes(st) ? st : 'before') });
+  return json(await detail(+params.id));
+}, { perm: 'community' });
 export const PUT = route(async (req, { params }, user) => {
   await one(+params.id); const g = cleanGiveaway(await body(req));
   await q(`update giveaways set title=$2,subtitle=$3,body=$4,style=$5,accent=$6,cover=$7,prize=$8,value=$9,status=$10,ends_at=$11,config=$12,updated_at=now() where id=$1`,
@@ -44,9 +54,37 @@ export const POST = route(async (req, { params }, user) => {
     }
     case 'first': {  // κατά τους όρους: νικητής η ΠΡΩΤΗ πλήρης και σωστή συμμετοχή (όχι κλήρωση)
       const es = await q(`select id, name, email, answers, created_at from giveaway_entries where giveaway_id=$1
-        and (verdict='valid' or (verdict='auto' and correct is true)) order by created_at, id limit 1`, [g.id]);
+        and not test and (verdict='valid' or (verdict='auto' and correct is true)) order by created_at, id limit 1`, [g.id]);
       if (!es.length) return json({ error: 'Δεν υπάρχει ακόμα σωστή συμμετοχή. Έλεγξε ότι έχεις γράψει τις σωστές λέξεις στις ρυθμίσεις ή σημείωσε χειροκίνητα όποια είναι έγκυρη.' }, 400);
       return json({ entry: es[0] });
+    }
+    /* ---------- δοκιμές της σύνταξης (δεν επηρεάζουν τον πραγματικό διαγωνισμό) ---------- */
+    case 'test_entry': {
+      const answers = (Array.isArray(b.answers) ? b.answers : []).slice(0, 30).map((x) => cleanText(x, 60).trim());
+      const need = g.config?.words?.count || 0;
+      if (need && (answers.length < need || answers.slice(0, need).some((x) => !x))) return json({ error: `Γράψε και τις ${need} λέξεις (όπως θα έκανε ένας μαθητής).` }, 400);
+      const correct = checkAnswers(need ? answers.slice(0, need) : answers.filter(Boolean), g.config?.words?.answers || []);
+      const e = (await q("insert into giveaway_entries(giveaway_id, name, email, answers, correct, test) values($1,$2,$3,$4,$5,true) returning id, created_at",
+        [g.id, cleanText(b.name, 80).trim() || 'Δοκιμή', cleanText(b.email, 254).trim().toLowerCase() || 'test@test', JSON.stringify(answers), correct]))[0];
+      return json({ correct, entry: e, ...(await detail(g.id)) });
+    }
+    case 'test_claim': {
+      const name = cleanText(b.name, 80).trim() || 'Δοκιμαστικός νικητής', email = cleanText(b.email, 254).trim().toLowerCase();
+      if (email && !EMAIL_RE.test(email)) return json({ error: 'Το email δοκιμής δεν είναι σωστό.' }, 400);
+      const token = randomToken(24);
+      const real = (await claims(g.id))[0];
+      const cl = (await q(`insert into giveaway_claims(giveaway_id, token_hash, winner_name, winner_email, headline, message, value, test) values($1,$2,$3,$4,$5,$6,$7,true) returning *`,
+        [g.id, sha256(token), name, email, real?.headline || `Συγχαρητήρια, ${name}!`, real?.message || '', real?.value || g.value]))[0];
+      const link = `${baseUrl()}/giveaway/${token}`;
+      let mailed = false;
+      if (b.send && email && mailConfigured()) { const m = giveawayWinnerEmail({ name, headline: cl.headline, link, prize: cl.value || g.prize, siteName: site.name, base: baseUrl() }); try { await sendMail({ to: email, ...m, subject: `[ΔΟΚΙΜΗ] ${m.subject}` }); mailed = true; } catch (e) { console.error('gw test winner', e.message); } }
+      await logActivity(user, 'Δοκιμή σελίδας νικητή', g.title);
+      return json({ link, mailed, ...(await detail(g.id)) });
+    }
+    case 'test_clear': {
+      await q('delete from giveaway_claims where giveaway_id=$1 and test', [g.id]);
+      await q('delete from giveaway_entries where giveaway_id=$1 and test', [g.id]);
+      return json(await detail(g.id));
     }
     case 'verdict': {  // χειροκίνητος έλεγχος: έγκυρη / άκυρη / αυτόματα
       if (!['auto', 'valid', 'invalid'].includes(b.verdict)) return json({ error: 'Μη έγκυρη επιλογή.' }, 400);
@@ -54,12 +92,12 @@ export const POST = route(async (req, { params }, user) => {
       return json(await detail(g.id));
     }
     case 'winner': {  // ένας (1) νικητής: νέα προσωπική σελίδα, οι παλιές ακυρώνονται
-      const e = b.entry_id ? (await q('select * from giveaway_entries where id=$1 and giveaway_id=$2', [+b.entry_id, g.id]))[0] : null;
+      const e = b.entry_id ? (await q('select * from giveaway_entries where id=$1 and giveaway_id=$2 and not test', [+b.entry_id, g.id]))[0] : null;
       const name = cleanText(b.winner_name ?? e?.name, 80).trim(), email = cleanText(b.winner_email ?? e?.email, 254).trim().toLowerCase();
       if (name.length < 2) return json({ error: 'Γράψε το όνομα του νικητή.' }, 400);
       if (email && !EMAIL_RE.test(email)) return json({ error: 'Το email του νικητή δεν είναι σωστό.' }, 400);
       const token = randomToken(24);
-      await q('delete from giveaway_claims where giveaway_id=$1', [g.id]);
+      await q('delete from giveaway_claims where giveaway_id=$1 and not test', [g.id]);
       const cl = (await q(`insert into giveaway_claims(giveaway_id, entry_id, token_hash, winner_name, winner_email, headline, message, value) values($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
         [g.id, e?.id || null, sha256(token), name, email, cleanText(b.headline, 140).trim() || `Συγχαρητήρια, ${name}!`, cleanText(b.message, 1500).trim(), cleanText(b.value, 40).trim() || g.value]))[0];
       await q("update giveaways set status='drawn', updated_at=now() where id=$1", [g.id]);

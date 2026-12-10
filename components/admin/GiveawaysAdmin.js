@@ -46,7 +46,7 @@ export default function GiveawaysAdmin() {
       </aside>
       {!g ? <div className="gwa-empty card"><h2>Giveaways</h2><p className="muted">Φτιάξε ένα giveaway: εμφανίζεται στη σελίδα Επικοινωνία, οι αναγνώστες δηλώνουν συμμετοχή, κάνεις κλήρωση και ο νικητής διαλέγει δωροκάρτα στη δική του σελίδα.</p><button type="button" className="btn btn-primary" onClick={create}>Νέο giveaway</button></div> : (
         <div className="gwa-main">
-          <div className="gwa-tabs" role="tablist">{[['setup', 'Ρυθμίσεις & εμφάνιση'], ['terms', 'Όροι'], ['cards', 'Δωροκάρτες'], ['entries', `Συμμετοχές (${d?.entries?.length || 0})`], ['winner', 'Νικητής & παράδοση']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <div className="gwa-tabs" role="tablist">{[['setup', 'Ρυθμίσεις & εμφάνιση'], ['terms', 'Όροι'], ['cards', 'Δωροκάρτες'], ['entries', `Συμμετοχές (${d?.entries?.length || 0})`], ['winner', 'Νικητής & παράδοση'], ['test', 'Δοκιμή']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
 
           {tab === 'setup' && <div className="gwa-split">
             <div className="gwa-form card">
@@ -73,6 +73,8 @@ export default function GiveawaysAdmin() {
             </div>
             <div className="gwa-prev"><p className="fld-l">Ζωντανή προεπισκόπηση (σελίδα Επικοινωνία)</p>{preview && <GiveawayCard g={preview} />}</div>
           </div>}
+
+          {tab === 'test' && <TestLab g={g} d={d} id={id} act={act} busy={busy} />}
 
           {tab === 'terms' && <div className="card gwa-form">
             <p className="muted">Οι Όροι φαίνονται στη σελίδα <a href="/giveaway/terms" target="_blank" rel="noreferrer">/giveaway/terms</a> και οι συμμετέχοντες τους αποδέχονται πριν στείλουν. Αν το πεδίο μείνει κενό, χρησιμοποιούνται οι προεπιλεγμένοι, με τις ημερομηνίες, την αξία, το email και το κανάλι από τις ρυθμίσεις. Γραμμές που ξεκινούν με «Α. », «Β. »… γίνονται επικεφαλίδες, με «- » κουκκίδες.</p>
@@ -138,6 +140,62 @@ export default function GiveawaysAdmin() {
             </div>}
           </div>}
         </div>)}
+    </div>
+  );
+}
+
+/* ================= Δοκιμή: όλη η εμπειρία, χωρίς να επηρεάζεται ο πραγματικός διαγωνισμός ================= */
+const STATES = [['before', 'Πριν την αποκάλυψη (δέχεται συμμετοχές)'], ['closed', 'Έκλεισαν οι συμμετοχές'], ['after', 'Μετά το live (αποκάλυψη)']];
+function TestLab({ g, d, id, act, busy }) {
+  const [st, setSt] = useState('before'), [pv, setPv] = useState(null), [te, setTe] = useState({ name: 'Δοκιμή', email: '', answers: [] }), [res, setRes] = useState(null);
+  const [tc, setTc] = useState({ name: 'Δοκιμαστικός νικητής', email: '', send: false }), [tlink, setTlink] = useState('');
+  useEffect(() => { api(`/api/admin/giveaways/${id}?preview=${st}`).then((r) => setPv(r.giveaway)).catch(() => setPv(null)); }, [id, st, d]);
+  const cfg = g.config || {}, words = String(cfg.words?.answers || '').split('\n').map((x) => x.trim()).filter(Boolean), need = Math.max(+cfg.words?.count || 0, words.length);
+  const rev = cfg.reveal_at ? new Date(cfg.reveal_at) : null, ends = g.ends_at ? new Date(g.ends_at) : null;
+  const checks = [
+    [cfg.visible !== false, 'Ορατό στη σελίδα Επικοινωνία', 'Ενεργοποίησέ το στις Ρυθμίσεις όταν είσαι έτοιμος/η.'],
+    [g.status === 'open', 'Κατάσταση «Ανοιχτό»', 'Αλλιώς δεν δέχεται συμμετοχές.'],
+    [need > 0, `Πλήθος κρυμμένων λέξεων: ${need || 'δεν έχει οριστεί'}`, 'Χωρίς αυτό η φόρμα δείχνει ένα μόνο πεδίο.'],
+    [words.length > 0 && words.length === need, words.length ? `Σωστές λέξεις: ${words.length}` : 'Σωστές λέξεις: καμία', 'Χωρίς αυτές δεν γίνεται αυτόματος έλεγχος.'],
+    [!!cfg.youtube, 'Σύνδεσμος YouTube', 'Η κάρτα δεν θα δείχνει κουμπί για το κανάλι.'],
+    [rev && rev > new Date(), rev ? `Αποκάλυψη: ${rev.toLocaleString('el-GR', { hourCycle: 'h23' })}` : 'Ημερομηνία αποκάλυψης', 'Πρέπει να είναι στο μέλλον.'],
+    [!ends || !rev || ends <= rev, 'Οι συμμετοχές κλείνουν πριν (ή όταν) αρχίζει το live', 'Αλλιώς θα δέχεται συμμετοχές μετά την αποκάλυψη.'],
+    [!!d?.mail, d?.mail ? 'Η αποστολή email λειτουργεί' : 'Η αποστολή email ΔΕΝ είναι ρυθμισμένη', 'Ο νικητής δεν θα πάρει email.'],
+    [!!cfg.email, `Email αποστολής: ${cfg.email || '—'}`, ''],
+  ];
+  const ready = checks.filter((c) => c[0]).length;
+  return (
+    <div className="gwa-test">
+      <div className="card"><h3>Έλεγχος πριν το άνοιγμα <small className="muted">{ready}/{checks.length}</small></h3>
+        <ul className="gwa-checks">{checks.map(([ok, l, h]) => <li key={l} className={ok ? 'ok' : 'no'}><span aria-hidden="true">{ok ? '✓' : '!'}</span><div><b>{l}</b>{!ok && h && <small>{h}</small>}</div></li>)}</ul></div>
+
+      <div className="card"><h3>1. Η σελίδα Επικοινωνία, όπως τη βλέπουν οι μαθητές</h3>
+        <p className="muted">Δοκίμασε κάθε στιγμή του διαγωνισμού, ακόμη κι αν είναι κρυφός ή πρόχειρος. Στη σελίδα που ανοίγει μπορείς να στείλεις κανονικά λέξεις: η συμμετοχή μετράει ως δοκιμαστική.</p>
+        <div className="row wrap gwa-states">{STATES.map(([k, l]) => <button key={k} type="button" className={`tuted-chip${st === k ? ' on' : ''}`} onClick={() => setSt(k)}>{l}</button>)}</div>
+        <div className="gwa-pv">{pv && <GiveawayCard g={pv} />}</div>
+        <a className="btn btn-primary" href={`/contact?gwpreview=${id}&gwstate=${st}#cf`} target="_blank" rel="noreferrer">Άνοιγμα της πραγματικής σελίδας σε αυτή την κατάσταση</a>
+        <a className="btn btn-ghost" href="/giveaway/terms" target="_blank" rel="noreferrer">Οι Όροι όπως φαίνονται</a></div>
+
+      <div className="card gwa-form"><h3>2. Δοκιμαστική συμμετοχή</h3>
+        <p className="muted">Γράψε λέξεις όπως θα τις έγραφε ένας μαθητής (με λάθη στους τόνους, κεφαλαία κ.λπ.) και δες αν ο έλεγχος τις δέχεται.</p>
+        <div className="gwa-2"><label>Όνομα<input value={te.name} onChange={(e) => setTe({ ...te, name: e.target.value })} /></label><label>Email<input value={te.email} onChange={(e) => setTe({ ...te, email: e.target.value })} placeholder="test@…" /></label></div>
+        <div className="cf-wgrid">{Array.from({ length: Math.max(1, need) }, (_, i) => <input key={i} aria-label={`Λέξη ${i + 1}`} placeholder={`Λέξη ${i + 1}`} value={te.answers[i] || ''} onChange={(e) => { const a = [...te.answers]; a[i] = e.target.value; setTe({ ...te, answers: a }); }} />)}</div>
+        <div className="gwa-save"><button type="button" className="btn btn-primary" disabled={busy} onClick={async () => { const r = await act('test_entry', te); if (r) setRes(r.correct); }}>Στείλε δοκιμαστικά</button>
+          {res !== null && <span className={`gwa-res ${res === true ? 'ok' : 'no'}`} role="status">{res === true ? 'ΣΩΣΤΕΣ: θα μετρούσε ως έγκυρη συμμετοχή' : res === false ? 'ΛΑΘΟΣ: δεν θα μετρούσε' : 'Δεν έχουν οριστεί σωστές λέξεις'}</span>}</div>
+        {d?.test?.entries?.length > 0 && <ul className="gwa-tlist">{d.test.entries.slice(0, 8).map((e) => <li key={e.id}><span className={e.correct ? 'ok' : 'no'}>{e.correct ? '✓' : e.correct === false ? '✗' : '–'}</span>{(e.answers || []).join(' · ')}<small>{e.name}</small></li>)}</ul>}
+      </div>
+
+      <div className="card gwa-form"><h3>3. Δοκιμαστική σελίδα νικητή</h3>
+        <p className="muted">Περπάτησε όλη τη διαδρομή του νικητή: επιλογή κάρτας, 1ος έλεγχος, στοιχεία με δοκιμαστικό email, τελικός έλεγχος, «κράτα πατημένο». Η σελίδα γράφει «ΔΟΚΙΜΗ», δεν ειδοποιεί τη σύνταξη και δεν πειράζει τον πραγματικό νικητή.</p>
+        <div className="gwa-2"><label>Όνομα<input value={tc.name} onChange={(e) => setTc({ ...tc, name: e.target.value })} /></label><label>Email (για να έρθει και το email «Κέρδισες»)<input value={tc.email} onChange={(e) => setTc({ ...tc, email: e.target.value })} placeholder="το δικό σου email" /></label></div>
+        <label className="chk"><input type="checkbox" checked={tc.send} disabled={!tc.email} onChange={(e) => setTc({ ...tc, send: e.target.checked })} /> Στείλε μου και το email του νικητή (με [ΔΟΚΙΜΗ] στο θέμα)</label>
+        <div className="gwa-save"><button type="button" className="btn btn-primary" disabled={busy} onClick={async () => { const r = await act('test_claim', tc); if (r?.link) setTlink(r.link); }}>Νέα δοκιμαστική σελίδα νικητή</button></div>
+        {tlink && <div className="gwa-link"><span><b>Δοκιμαστικός σύνδεσμος</b></span><code>{tlink}</code><span><a className="btn btn-primary sm" href={tlink} target="_blank" rel="noreferrer">Άνοιγμα</a><button type="button" className="btn btn-ghost sm" onClick={() => { navigator.clipboard?.writeText(tlink); toast('Αντιγράφηκε: άνοιξέ το και στο κινητό σου.'); }}>Αντιγραφή (για το κινητό)</button></span></div>}
+        {d?.test?.claims?.length > 0 && <ul className="gwa-tlist">{d.test.claims.map((c) => <li key={c.id}><span className={c.step === 'done' ? 'ok' : ''}>{c.step === 'done' ? '✓' : '…'}</span>{c.winner_name}: {STEP[c.step]}{c.choice && ` · ${c.choice.name}`}{c.mail_check && ` · email: ${c.mail_check === 'inbox' ? 'Εισερχόμενα' : 'Ανεπιθύμητα'}`}</li>)}</ul>}
+      </div>
+
+      <div className="card"><h3>4. Καθαρισμός</h3><p className="muted">Δοκιμαστικές συμμετοχές: {d?.test?.entries?.length || 0} · δοκιμαστικές σελίδες νικητή: {d?.test?.claims?.length || 0}. Δεν φαίνονται στις «Συμμετοχές» και δεν μετράνε ποτέ.</p>
+        <button type="button" className="btn btn-ghost danger" disabled={busy || !(d?.test?.entries?.length || d?.test?.claims?.length)} onClick={() => window.confirm('Να διαγραφούν όλες οι δοκιμές;') && act('test_clear')}>Διαγραφή όλων των δοκιμών</button></div>
     </div>
   );
 }
