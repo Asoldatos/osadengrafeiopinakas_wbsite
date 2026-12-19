@@ -26,6 +26,30 @@ const CFG = { visible: true, reveal_at: new Date(Date.now() + 2 * 864e5).toISOSt
 let r = await req('POST', '/api/admin/giveaways', { title: 'Καμπάνια τεστ', prize: 'ΜΥΣΤΙΚΟ-ΔΩΡΟ-XYZ', value: '10 €', style: 'festive', status: 'open', ends_at: new Date(Date.now() + 864e5).toISOString(), config: CFG }, { admin: true });
 const gid = r.j?.id; ok(r.s === 201, 'δημιουργία ανοιχτού διαγωνισμού');
 
+console.log('Μερικές λέξεις + κλήρωση αν κανείς δεν τις βρει όλες');
+const { scoreAnswers } = await import(new URL('../../lib/giveaway.mjs', import.meta.url));
+ok(scoreAnswers(['ΧΙΟΝΙ', 'λάθος', '', 'Χιόνι'], ['Χιόνι', 'Κιμωλία', 'Δώρο']) === 1 && scoreAnswers(['δωρο', 'κιμωλια', 'χιονι'], ['Χιόνι', 'Κιμωλία', 'Δώρο']) === 3, 'μέτρημα σωστών λέξεων (κάθε σωστή μία φορά)');
+const C = (name, email, answers) => req('POST', '/api/contact', { kind: 'giveaway', name, email, consent: true, terms: true, answers });
+r = await C('Νίκος', 'nikos@test.gr', ['Χιόνι', '', '']); ok(r.s === 201, 'συμμετοχή με 1 από τις 3 λέξεις: ΔΕΚΤΗ');
+r = await C('Νίκος', 'nikos@test.gr', ['Χιόνι', 'Κιμωλία', '']); ok(r.s === 201, 'ο ίδιος ξανά με 2 λέξεις: δεκτή');
+r = await C('Άννα', 'anna@test.gr', ['λάθος', '', '']); ok(r.s === 201, 'συμμετοχή με λάθος λέξη: δεκτή (μπαίνει στην κλήρωση)');
+await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', name: 'Δοκιμή', answers: ['x'] }, { admin: true });
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r.s === 400, 'καμία πλήρης σωστή → «πρώτη σωστή» δεν βρίσκει νικητή');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'draw' }); ok(r.s === 401, 'κλήρωση μόνο από τη σύνταξη');
+const seen = new Set(); let tot = 0;
+for (let i = 0; i < 40; i++) { r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'draw' }, { admin: true }); seen.add(r.j?.entry?.email); tot = r.j?.total; }
+ok(tot === 2, 'κλήρωση: ένας λαχνός ανά άτομο (2 άτομα, όχι 3 συμμετοχές), χωρίς τις δοκιμαστικές');
+ok(seen.size === 2 && seen.has('nikos@test.gr') && seen.has('anna@test.gr'), 'κλήρωση: τυχαία, βγαίνουν και οι δύο, ποτέ η δοκιμαστική');
+r = await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true });
+const annaE = r.j.entries.find((e) => e.email === 'anna@test.gr');
+await req('POST', `/api/admin/giveaways/${gid}`, { a: 'verdict', entry_id: annaE.id, verdict: 'invalid' }, { admin: true });
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'draw' }, { admin: true }); ok(r.j.total === 1 && r.j.entry.email === 'nikos@test.gr', 'κλήρωση: οι άκυρες συμμετοχές εξαιρούνται');
+r = await C('Μάρκος', 'markos@test.gr', ['δώρο', 'ΚΙΜΩΛΙΑ', 'χιόνι']); ok(r.s === 201, 'πλήρης σωστή συμμετοχή');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'draw' }, { admin: true }); ok(r.s === 400, 'μόλις υπάρξει πλήρης σωστή: ΟΧΙ κλήρωση');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r.j.entry?.email === 'markos@test.gr', '…κερδίζει ο πρώτος με όλες σωστές');
+let tp = await page('/giveaway/terms'); ok(/κλήρωση ανάμεσα σε όλους/.test(tp) && /τουλάχιστον μία λέξη/.test(tp) && !/Δεν γίνεται κλήρωση/.test(tp), 'όροι: κλήρωση αν κανείς δεν τις βρει όλες, αρκεί μία λέξη');
+tp = await page('/contact?kind=giveaway'); ok(/όσες βρήκες/.test(tp) && /κλήρωση/.test(tp), 'φόρμα και κάρτα: «στείλε όσες βρήκες… κλήρωση»');
+
 console.log('Δικαιώματα και κανόνες έναρξης');
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'campaign', campaign: { on: true, article_id: 1 } });
 ok(r.s === 401, 'χωρίς σύνδεση διαχειριστή → 401');

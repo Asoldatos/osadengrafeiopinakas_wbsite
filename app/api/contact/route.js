@@ -34,8 +34,9 @@ export const POST = route(async (req) => {
     if (b.terms !== true) return json({ error: 'Για να πάρεις μέρος, αποδέξου τους Όρους και Προϋποθέσεις του διαγωνισμού.' }, 400);
     const need = gw.config?.words?.count || 0;
     answers = (Array.isArray(b.answers) ? b.answers : []).slice(0, 30).map((x) => cleanText(x, 60).replace(/\s+/g, ' ').trim());
-    if (need && (answers.length < need || answers.slice(0, need).some((x) => !x))) return json({ error: `Γράψε και τις ${need} κρυμμένες λέξεις. Συμμετοχές με λέξεις που λείπουν δεν είναι έγκυρες.` }, 400);
+    // αρκεί ΜΙΑ λέξη: όσοι δεν τις βρουν όλες μπαίνουν στην κλήρωση (αν δεν υπάρξει πλήρης σωστή)
     answers = need ? answers.slice(0, need) : answers.filter(Boolean);
+    if (!answers.some(Boolean)) return json({ error: 'Γράψε τουλάχιστον μία κρυμμένη λέξη. Δεν τις βρήκες όλες; Στείλε όσες έχεις!' }, 400);
     correct = checkAnswers(answers, gw.config?.words?.answers || []);
     // πολλές συμμετοχές επιτρέπονται (μετράει η πρώτη σωστή), αλλά με όριο για να μη γεμίσει η βάση
     if ((await q('select count(*)::int n from giveaway_entries where giveaway_id=$1 and lower(email)=$2', [gw.id, email]))[0].n >= 10) return json({ error: 'Έστειλες ήδη πολλές συμμετοχές με αυτό το email.' }, 429);

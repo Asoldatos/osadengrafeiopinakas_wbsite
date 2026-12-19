@@ -55,10 +55,14 @@ export const POST = route(async (req, { params }, user) => {
     try { await sendMail({ to: cl.winner_email, ...giveawayWinnerEmail({ name: cl.winner_name, headline: cl.headline, link, prize: cl.value || g.prize, siteName: site.name, base: baseUrl() }) }); return true; } catch (e) { console.error('gw winner', e.message); return false; }
   };
   switch (b.a) {
-    case 'draw': {   // τυχαία κλήρωση (κρυπτογραφικά τυχαία) ανάμεσα στις συμμετοχές
-      const es = await q('select id, name, email from giveaway_entries where giveaway_id=$1 order by id', [g.id]);
-      if (!es.length) return json({ error: 'Δεν υπάρχουν συμμετοχές ακόμα.' }, 400);
-      return json({ entry: es[crypto.randomInt(es.length)], total: es.length });
+    case 'draw': {   // κλήρωση ΜΟΝΟ αν δεν υπάρχει πλήρης σωστή: ένας λαχνός ανά άτομο (email), χωρίς δοκιμαστικές/άκυρες, κρυπτογραφικά τυχαία
+      const first = await q(`select id from giveaway_entries where giveaway_id=$1 and not test and (verdict='valid' or (verdict='auto' and correct is true)) limit 1`, [g.id]);
+      if (first.length) return json({ error: 'Υπάρχει συμμετοχή με όλες τις λέξεις σωστές: κατά τους όρους κερδίζει αυτή, όχι κλήρωση. Πάτα «Βρες την πρώτη σωστή συμμετοχή».' }, 400);
+      const es = await q(`select distinct on (lower(email)) id, name, email, answers, created_at from giveaway_entries where giveaway_id=$1 and not test and verdict<>'invalid' order by lower(email), created_at, id`, [g.id]);
+      if (!es.length) return json({ error: 'Δεν υπάρχουν έγκυρες συμμετοχές ακόμα.' }, 400);
+      const entry = es[crypto.randomInt(es.length)];
+      await logActivity(user, `Κλήρωση giveaway (${es.length} λαχνοί)`, g.title);
+      return json({ entry, total: es.length, draw: true });
     }
     case 'first': {  // κατά τους όρους: νικητής η ΠΡΩΤΗ πλήρης και σωστή συμμετοχή (όχι κλήρωση)
       const es = await q(`select id, name, email, answers, created_at from giveaway_entries where giveaway_id=$1
@@ -84,7 +88,7 @@ export const POST = route(async (req, { params }, user) => {
     case 'test_entry': {
       const answers = (Array.isArray(b.answers) ? b.answers : []).slice(0, 30).map((x) => cleanText(x, 60).trim());
       const need = g.config?.words?.count || 0;
-      if (need && (answers.length < need || answers.slice(0, need).some((x) => !x))) return json({ error: `Γράψε και τις ${need} λέξεις (όπως θα έκανε ένας μαθητής).` }, 400);
+      if (!answers.some(Boolean)) return json({ error: 'Γράψε τουλάχιστον μία λέξη (όπως θα έκανε ένας μαθητής).' }, 400);
       const correct = checkAnswers(need ? answers.slice(0, need) : answers.filter(Boolean), g.config?.words?.answers || []);
       const e = (await q("insert into giveaway_entries(giveaway_id, name, email, answers, correct, test) values($1,$2,$3,$4,$5,true) returning id, created_at",
         [g.id, cleanText(b.name, 80).trim() || 'Δοκιμή', cleanText(b.email, 254).trim().toLowerCase() || 'test@test', JSON.stringify(answers), correct]))[0];

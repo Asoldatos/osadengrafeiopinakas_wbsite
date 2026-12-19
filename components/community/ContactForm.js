@@ -42,7 +42,8 @@ export default function ContactForm({ student, initialKind = 'idea', giveaway = 
       <fieldset className="cf-kinds"><legend className="fld-l">Τι θέλεις να μας πεις;</legend>
         {KINDS.map(([k, l]) => <label key={k} className={`cf-kind${f.kind === k ? ' on' : ''}`}><input type="radio" name="kind" value={k} checked={f.kind === k} onChange={set('kind')} />{l}</label>)}</fieldset>
       {f.kind === 'giveaway' && giveaway ? <GiveawayCard g={giveaway} compact /> : <p className="cf-hint">{hint}</p>}
-      {f.kind === 'giveaway' && giveaway && <fieldset className="cf-words"><legend className="fld-l">Οι κρυμμένες λέξεις *</legend>
+      {f.kind === 'giveaway' && giveaway && <fieldset className="cf-words"><legend className="fld-l">Οι κρυμμένες λέξεις: γράψε όσες βρήκες *</legend>
+        <p className="cf-wnote">Δεν τις βρήκες όλες; Στείλε όσες έχεις! Αν δεν τις βρει κανείς όλες, γίνεται κλήρωση ανάμεσα σε όλες τις συμμετοχές.</p>
         <div className="cf-wgrid">{Array.from({ length: Math.max(1, giveaway.words || 1) }, (_, i) => <input key={i} aria-label={`Λέξη ${i + 1}`} placeholder={`Λέξη ${i + 1}`} value={f.answers[i] || ''} maxLength={60} autoComplete="off" spellCheck={false}
           onChange={(e) => setF((x) => { const a = [...x.answers]; a[i] = e.target.value; return { ...x, answers: a }; })} />)}</div>
         {!giveaway.words && <small className="muted">Αν βρήκες περισσότερες, γράψ’ τες όλες στο μήνυμα.</small>}</fieldset>}

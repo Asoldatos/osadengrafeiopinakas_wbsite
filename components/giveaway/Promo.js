@@ -62,7 +62,7 @@ function Steps({ p, prog }) {
   return (
     <ol className="gwp-steps">
       <li className={prog.read ? 'done' : 'now'}><i>{prog.read ? <Check /> : 1}</i><span>{p.article ? <>Διάβασε το άρθρο <b>«{p.article.title}»</b> και βρες {p.words ? <b>τις {p.words} κρυμμένες λέξεις</b> : 'τις κρυμμένες λέξεις'}</> : <>Βρες {p.words ? <b>τις {p.words} κρυμμένες λέξεις</b> : 'τις κρυμμένες λέξεις'} στην εφημερίδα</>}</span></li>
-      <li className={prog.sent ? 'done' : prog.read ? 'now' : ''}><i>{prog.sent ? <Check /> : 2}</i><span>Στείλ’ τις από τη φόρμα: <b>κερδίζει ο πρώτος</b> με όλες σωστές</span></li>
+      <li className={prog.sent ? 'done' : prog.read ? 'now' : ''}><i>{prog.sent ? <Check /> : 2}</i><span>Στείλε <b>όσες βρήκες</b> από τη φόρμα: κερδίζει ο πρώτος με όλες σωστές, αλλιώς <b>κλήρωση ανάμεσα σε όλους</b></span></li>
       <li><i>3</i><span>Δες ποιος κέρδισε και τι κέρδισε <b>ζωντανά στο YouTube</b>, {when}</span></li>
     </ol>);
 }
@@ -188,14 +188,14 @@ export function PromoTarget({ p, where = 'top', preview = false }) {
     <aside id="gwp" className={wrapCls(p, 'gwp-note')} style={accent(p)}>
       <span className="gwp-note-ic"><Gift s={26} /></span>
       <div><p className="gw-kicker">Το άρθρο του διαγωνισμού</p><p className="gwp-note-t">{p.text.note}</p>
-        <p className="gwp-note-s">Μόλις τις βρεις όλες: <a href={SUBMIT}>{p.text.ctaSubmit}</a> · κερδίζει ο πρώτος.</p></div>
+        <p className="gwp-note-s">Δεν χρειάζεται να τις βρεις όλες: <a href={SUBMIT}>{p.text.ctaSubmit}</a> όσες βρεις · αν κανείς δεν τις βρει όλες, κλήρωση!</p></div>
     </aside>);
   return (
     <section className={wrapCls(p, 'gwp-end')} style={accent(p)} aria-label="Στείλε τις λέξεις">
       <MysteryCards size={.7} />
       <div className="gwp-end-b">
-        <h2 className="gwp-h">{prog.sent ? 'Η συμμετοχή σου καταχωρίστηκε!' : 'Τις βρήκες όλες;'}</h2>
-        <p className="gwp-p">{prog.sent ? `Τα λέμε στο live, ${fmtWhen(p.reveal_at)}.` : `Στείλ’ τις τώρα: κερδίζει η πρώτη πλήρης και σωστή συμμετοχή. Αποκάλυψη ζωντανά στο YouTube, ${fmtWhen(p.reveal_at)}.`}</p>
+        <h2 className="gwp-h">{prog.sent ? 'Η συμμετοχή σου καταχωρίστηκε!' : 'Βρήκες έστω και μία λέξη;'}</h2>
+        <p className="gwp-p">{prog.sent ? `Τα λέμε στο live, ${fmtWhen(p.reveal_at)}.` : `Στείλ’ τες τώρα! Κερδίζει ο πρώτος με όλες σωστές· αν δεν τις βρει κανείς όλες, γίνεται κλήρωση ανάμεσα σε όλες τις συμμετοχές. Αποκάλυψη ζωντανά στο YouTube, ${fmtWhen(p.reveal_at)}.`}</p>
         {!prog.sent && <a className="gw-btn" href={SUBMIT}>{p.text.ctaSubmit}<Arrow /></a>}
       </div>
     </section>);

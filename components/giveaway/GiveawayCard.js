@@ -22,8 +22,8 @@ export default function GiveawayCard({ g, compact = false }) {
   useEffect(() => { try { const u = new URL(location.href); u.searchParams.set('kind', 'giveaway'); u.hash = 'cf'; setHref(u.pathname + u.search + u.hash); } catch {} }, []);
   if (compact) return (
     <div className={`gw gw-s-${g.style} gw-mini`} style={g.accent ? { '--gacc': g.accent } : undefined}>
-      <div><p className="gw-kicker">Διαγωνισμός</p><b className="gw-mini-t">{g.words ? `Γράψε τις ${g.words} κρυμμένες λέξεις` : 'Γράψε τις κρυμμένες λέξεις'}</b>
-        <p>Κερδίζει η πρώτη πλήρης και σωστή συμμετοχή. Το δώρο αποκαλύπτεται ζωντανά στο YouTube, {when}.</p></div>
+      <div><p className="gw-kicker">Διαγωνισμός</p><b className="gw-mini-t">{g.words ? `Γράψε όσες από τις ${g.words} κρυμμένες λέξεις βρήκες` : 'Γράψε τις κρυμμένες λέξεις που βρήκες'}</b>
+        <p>Γράψε όσες βρήκες! Κερδίζει ο πρώτος με όλες σωστές· αν δεν τις βρει κανείς όλες, κλήρωση ανάμεσα σε όλους. Το δώρο αποκαλύπτεται ζωντανά στο YouTube, {when}.</p></div>
       <span className="gw-q" aria-hidden="true">?</span>
     </div>);
   return (
@@ -40,8 +40,8 @@ export default function GiveawayCard({ g, compact = false }) {
           {g.body && <p className="gw-body">{g.body}</p>}
           <ol className="gw-how">
             <li><span>Βρες {g.words ? <b>τις {g.words} λέξεις</b> : 'τις λέξεις'} που έχουν κρυφτεί στην ανακοίνωση.</span></li>
-            <li><span>Στείλ’ τες από τη φόρμα παρακάτω.</span></li>
-            <li><span>Η <b>πρώτη</b> πλήρης και σωστή συμμετοχή κερδίζει.</span></li>
+            <li><span>Στείλε <b>όσες βρήκες</b> από τη φόρμα παρακάτω. Δεν χρειάζεται να τις βρεις όλες!</span></li>
+            <li><span>Κερδίζει ο <b>πρώτος</b> με όλες σωστές. Αν δεν τις βρει κανείς όλες, <b>κλήρωση</b> ανάμεσα σε όλες τις συμμετοχές.</span></li>
           </ol>
           <div className="gw-btns">
             {g.open && <a className="gw-btn" href={href}>Στείλε τις λέξεις</a>}

@@ -49,13 +49,14 @@ r = await req('GET', `/api/admin/giveaways/${gid}?preview=closed`, null, { admin
 r = await req('GET', `/api/admin/giveaways/${gid}?preview=after`, null, { admin: true }); ok(r.j.giveaway.revealed === true && r.j.giveaway.prize === 'Δωροκάρτα 10 €', 'προεπισκόπηση «μετά το live»: φαίνεται το δώρο');
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', name: 'Δοκιμή', answers: ['ΧΙΟΝΙ', 'κιμωλία ', 'δωρο'] }, { admin: true }); ok(r.s === 200 && r.j.correct === true, 'δοκιμαστική συμμετοχή: ο σύνταξη βλέπει «σωστές»');
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', name: 'Δοκιμή', answers: ['χιόνι', 'πίνακας', 'δώρο'] }, { admin: true }); ok(r.j.correct === false, 'δοκιμαστική συμμετοχή με λάθος λέξη: «λάθος»');
-r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', answers: ['χιόνι'] }, { admin: true }); ok(r.s === 400, 'δοκιμαστική με λέξεις που λείπουν → 400');
-ok(r.s === 400 && (await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true })).j.entries.length === 0, 'οι δοκιμές ΔΕΝ εμφανίζονται στις πραγματικές συμμετοχές');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', answers: ['', ''] }, { admin: true }); ok(r.s === 400, 'δοκιμαστική χωρίς καμία λέξη → 400');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'test_entry', answers: ['χιόνι'] }, { admin: true }); ok(r.s === 200 && r.j.correct === false, 'δοκιμαστική με ΜΕΡΙΚΕΣ λέξεις: δεκτή (για την κλήρωση), όχι «σωστή»');
+ok(r.s === 200 && (await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true })).j.entries.length === 0, 'οι δοκιμές ΔΕΝ εμφανίζονται στις πραγματικές συμμετοχές');
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r.s === 400, 'οι δοκιμές ΔΕΝ μετράνε ως πρώτη σωστή');
 
 console.log('Διαγωνισμός: συμμετοχές με λέξεις');
 const E = (name, email, answers, extra = {}) => req('POST', '/api/contact', { kind: 'giveaway', name, email, consent: true, terms: true, answers, ...extra });
-r = await E('Ελένη', 'eleni@test.gr', ['χιονι', 'κιμωλια', ''], {}); ok(r.s === 400, 'λείπει λέξη → 400');
+r = await E('Ελένη', 'eleni@test.gr', ['', ' ', ''], {}); ok(r.s === 400 && /τουλάχιστον μία/.test(r.j.error), 'καμία λέξη → 400');
 r = await E('Ελένη', 'eleni@test.gr', ['a', 'b', 'c'], { terms: false }); ok(r.s === 400, 'χωρίς αποδοχή όρων → 400');
 r = await E('Γιώργος', 'gio@test.gr', ['χιόνι', 'λάθος', 'δώρο']); ok(r.s === 201 && r.j.giveaway === true && !('correct' in r.j), 'λάθος συμμετοχή καταχωρίζεται (χωρίς να μαθαίνει αν είναι σωστή)');
 await new Promise((ok2) => setTimeout(ok2, 30));
@@ -66,6 +67,7 @@ r = await E('Γιώργος', 'gio@test.gr', ['Χιόνι', 'Κιμωλία', '�
 r = await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true });
 ok(r.j.entries.length === 4 && r.j.entries.filter((e) => e.correct).length === 3 && r.j.entries.every((e) => e.ticket_id && e.answers.length === 3), 'σύνταξη: 4 συμμετοχές, 3 σωστές, όλες με λέξεις και συζήτηση');
 let r2 = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r2.j.entry?.name === 'Ελένη', 'νικήτρια: η ΠΡΩΤΗ σωστή (Ελένη), όχι κλήρωση');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'draw' }, { admin: true }); ok(r.s === 400 && /όλες τις λέξεις σωστές/.test(r.j.error), 'όταν υπάρχει πλήρης σωστή, η κλήρωση ΑΠΑΓΟΡΕΥΕΤΑΙ');
 const eleniId = r2.j.entry.id;
 r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'verdict', entry_id: eleniId, verdict: 'invalid' }, { admin: true });
 r2 = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'first' }, { admin: true }); ok(r2.j.entry?.name === 'Μαρία', 'αποκλεισμός → ο επόμενος κατά σειρά χρόνου');

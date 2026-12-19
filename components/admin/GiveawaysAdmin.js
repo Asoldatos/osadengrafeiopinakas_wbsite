@@ -5,7 +5,7 @@ import { api, toast } from '@/lib/clientUpload';
 import { ImageField } from './Fields';
 import GiveawayCard from '../giveaway/GiveawayCard';
 import { GiftCard } from '../giveaway/Visuals';
-import { GW_CARDS, GW_CATEGORIES, GW_STYLES, GW_DEFAULTS, cardsFor, REVEAL_DEFAULT, PROMO_ADS, PROMO_AREAS, PROMO_EVERY, PROMO_TEXT, cleanCampaign, fillPromo } from '@/lib/giveaway.mjs';
+import { GW_CARDS, GW_CATEGORIES, GW_STYLES, GW_DEFAULTS, cardsFor, REVEAL_DEFAULT, PROMO_ADS, PROMO_AREAS, PROMO_EVERY, PROMO_TEXT, cleanCampaign, fillPromo, scoreAnswers } from '@/lib/giveaway.mjs';
 import { PromoBar, PromoCard, PromoBanner, PromoTarget } from '../giveaway/Promo';
 import { defaultTerms } from '@/lib/giveawayTerms.mjs';
 import { fmtDate } from '@/lib/util';
@@ -31,8 +31,16 @@ export default function GiveawaysAdmin() {
   const save = async (patch = {}) => { setBusy(true); try { const m = { ...g, ...patch }; const body = { ...m, ends_at: iso(m.ends_at), config: { ...m.config, reveal_at: iso(m.config.reveal_at) } }; const r = await api(`/api/admin/giveaways/${id}`, { method: 'PUT', body }); setD(r); setG(toForm(r.giveaway)); loadList(); toast('Αποθηκεύτηκε.'); } catch (e) { toast(e.message, 'oops'); } setBusy(false); };
   const act = async (a, extra = {}) => { setBusy(true); try { const r = await api(`/api/admin/giveaways/${id}`, { method: 'POST', body: { a, ...extra } }); if (r.giveaway) { setD(r); } if (r.link) setLink(r.link); if (r.mailed) toast('Στάλθηκε email στον νικητή.'); loadList(); return r; } catch (e) { toast(e.message, 'oops'); return null; } finally { setBusy(false); } };
   const del = async () => { if (!window.confirm('Να διαγραφεί οριστικά αυτό το giveaway με τις συμμετοχές του;')) return; await api(`/api/admin/giveaways/${id}`, { method: 'DELETE' }); setId(0); setD(null); loadList(); };
-  // κατά τους όρους: ΟΧΙ κλήρωση, η πρώτη πλήρης και σωστή συμμετοχή κατά ώρα
-  const draw = async () => { const r = await act('first'); if (!r) return; setDrawn(r.entry); setW((x) => ({ ...x, entry_id: r.entry.id, winner_name: r.entry.name || '', winner_email: r.entry.email })); };
+  // κατά τους όρους: πρώτα η πρώτη πλήρης και σωστή συμμετοχή κατά ώρα· κλήρωση μόνο αν δεν υπάρχει καμία
+  const draw = async () => { const r = await act('first'); if (!r) return; setDrawn({ ...r.entry, how: 'first' }); setW((x) => ({ ...x, entry_id: r.entry.id, winner_name: r.entry.name || '', winner_email: r.entry.email })); };
+  // αν ΚΑΝΕΙΣ δεν τις βρήκε όλες: κλήρωση (ένας λαχνός ανά άτομο) με «κύλισμα» ονομάτων για το live
+  const lottery = async () => {
+    const r = await act('draw'); if (!r) return; setDrawn(null);
+    const names = [...new Set((d?.entries || []).filter((e) => !e.test && e.verdict !== 'invalid').map((e) => e.name || e.email))];
+    const t0 = Date.now(); await new Promise((res) => { const tick = () => { const k = (Date.now() - t0) / 4000; if (k >= 1) { setRolling(''); res(); return; } setRolling(names[Math.floor(Math.random() * names.length)] || '…'); setTimeout(tick, 60 + k * k * 380); }; tick(); });
+    setDrawn({ ...r.entry, how: 'draw', total: r.total }); setW((x) => ({ ...x, entry_id: r.entry.id, winner_name: r.entry.name || '', winner_email: r.entry.email }));
+  };
+  const answersOk = String(g?.config?.words?.answers || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const setCard = (cid, p) => setG((x) => ({ ...x, config: { ...x.config, cards: { ...(x.config?.cards || {}), [cid]: { ...((x.config?.cards || {})[cid] || {}), ...p } } } }));
   const claim = d?.claims?.[0];
   const preview = g ? { ...g, email: g.config?.email || GW_DEFAULTS.config.email, rules: g.config?.rules || GW_DEFAULTS.config.rules, open: true, revealed: false, reveal_at: iso(g.config?.reveal_at) || REVEAL_DEFAULT, youtube: g.config?.youtube || '', words: Math.max(+g.config?.words?.count || 0, String(g.config?.words?.answers || '').split('\n').filter((x) => x.trim()).length), ends_at: iso(g.ends_at) } : null;
@@ -104,13 +112,15 @@ export default function GiveawaysAdmin() {
           </div>}
 
           {tab === 'entries' && <div className="card">
-            <div className="gwa-draw"><button type="button" className="btn btn-primary" disabled={busy || !d?.entries?.length || !!rolling} onClick={draw}>Βρες την πρώτη σωστή συμμετοχή</button><small className="muted">Χωρίς κλήρωση: κερδίζει η πρώτη πλήρης και σωστή, κατά ώρα καταχώρισης.</small>
+            <div className="gwa-draw"><button type="button" className="btn btn-primary" disabled={busy || !d?.entries?.length || !!rolling} onClick={draw}>1. Βρες την πρώτη σωστή συμμετοχή</button>
+              <button type="button" className="btn btn-ghost" disabled={busy || !d?.entries?.length || !!rolling} onClick={lottery}>2. Κλήρωση (αν κανείς δεν τις βρήκε όλες)</button>
+              <small className="muted">Πρώτα κερδίζει η πρώτη συμμετοχή με όλες σωστές. Μόνο αν δεν υπάρχει καμία, κάνε κλήρωση ζωντανά: ένας λαχνός ανά άτομο, χωρίς δοκιμαστικές και άκυρες.</small>
               {rolling && <span className="gwa-roll" aria-live="polite">{rolling}</span>}
-              {drawn && !rolling && <span className="gwa-won">Πρώτη σωστή συμμετοχή: <b>{drawn.name || drawn.email}</b> ({drawn.email}) <button type="button" className="btn btn-primary sm" onClick={() => { setW((x) => ({ ...x, entry_id: drawn.id, winner_name: drawn.name || '', winner_email: drawn.email, headline: x.headline || `Συγχαρητήρια, ${drawn.name || ''}!` })); setTab('winner'); }}>Ορισμός ως νικητή</button></span>}</div>
+              {drawn && !rolling && <span className="gwa-won">{drawn.how === 'draw' ? `Κλήρωση ανάμεσα σε ${drawn.total} άτομα: ` : 'Πρώτη σωστή συμμετοχή: '}<b>{drawn.name || drawn.email}</b> ({drawn.email}) <button type="button" className="btn btn-primary sm" onClick={() => { setW((x) => ({ ...x, entry_id: drawn.id, winner_name: drawn.name || '', winner_email: drawn.email, headline: x.headline || `Συγχαρητήρια, ${drawn.name || ''}!` })); setTab('winner'); }}>Ορισμός ως νικητή</button></span>}</div>
             {!d?.entries?.length ? <p className="muted">Καμία συμμετοχή ακόμα. Οι αναγνώστες στέλνουν τις λέξεις από τη σελίδα Επικοινωνία, όσο ο διαγωνισμός είναι «Ανοιχτός» και ορατός.</p> :
               <table className="tbl gwa-etbl"><thead><tr><th>#</th><th>Ώρα καταχώρισης</th><th>Όνομα / Email</th><th>Λέξεις</th><th>Έλεγχος</th><th>Συζήτηση</th><th /></tr></thead><tbody>{d.entries.map((e, i) => { const okE = e.verdict === 'valid' || (e.verdict === 'auto' && e.correct === true); return <tr key={e.id} className={okE ? 'ok' : e.verdict === 'invalid' || e.correct === false ? 'no' : ''}>
                 <td>{i + 1}</td><td><time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString('el-GR', { timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}.{String(new Date(e.created_at).getMilliseconds()).padStart(3, '0')}</time></td>
-                <td><b>{e.name || '—'}</b><br /><small>{e.email}</small></td><td>{(e.answers || []).join(' · ') || '—'}</td>
+                <td><b>{e.name || '—'}</b><br /><small>{e.email}</small></td><td>{(e.answers || []).filter(Boolean).join(' · ') || '—'}{answersOk.length > 0 && <small className="gwa-score"> {scoreAnswers(e.answers || [], answersOk)}/{answersOk.length} σωστές</small>}</td>
                 <td><select value={e.verdict} aria-label="Έλεγχος συμμετοχής" onChange={(ev) => act('verdict', { entry_id: e.id, verdict: ev.target.value })}><option value="auto">{e.correct === true ? 'Αυτόματα: σωστή' : e.correct === false ? 'Αυτόματα: λάθος' : 'Αυτόματα: —'}</option><option value="valid">Έγκυρη (χειροκίνητα)</option><option value="invalid">Άκυρη (αποκλεισμός)</option></select></td>
                 <td>{e.ticket_id ? <a href={`/editor-panel/tickets?id=${e.ticket_id}`}>#{e.ticket_id}</a> : '—'}</td>
                 <td><button type="button" className="btn btn-ghost sm" onClick={() => { setW((x) => ({ ...x, entry_id: e.id, winner_name: e.name || '', winner_email: e.email, headline: `Συγχαρητήρια, ${e.name || ''}!` })); setTab('winner'); }}>Νικητής</button></td></tr>; })}</tbody></table>}
