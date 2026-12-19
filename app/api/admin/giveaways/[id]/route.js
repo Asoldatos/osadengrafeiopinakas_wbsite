@@ -6,7 +6,7 @@ import { randomToken, sha256 } from '@/lib/crypto.mjs';
 import { getSite } from '@/lib/data';
 import { sendMail, mailConfigured, baseUrl } from '@/lib/mail.mjs';
 import { giveawayWinnerEmail } from '@/lib/emails.mjs';
-import { cleanGiveaway, EMAIL_RE, checkAnswers } from '@/lib/giveaway.mjs';
+import { cleanGiveaway, cleanCampaign, EMAIL_RE, checkAnswers } from '@/lib/giveaway.mjs';
 import { publicGiveaway } from '@/lib/giveaways';
 export const dynamic = 'force-dynamic';
 
@@ -20,12 +20,16 @@ const detail = async (id) => ({ giveaway: await one(id), entries: await q(`${EN}
   test: { entries: await q(`${EN} and test order by id desc`, [id]), claims: await testClaims(id) }, mail: mailConfigured() });
 
 export const GET = route(async (req, { params }) => {
-  const st = new URL(req.url).searchParams.get('preview');   // προεπισκόπηση της δημόσιας κάρτας σε κάθε κατάσταση
+  const sp = new URL(req.url).searchParams, st = sp.get('preview');
+  // άρθρα για την επιλογή «άρθρο του διαγωνισμού» (καμπάνια)
+  if (sp.get('articles')) return json({ articles: await q(`select id, slug, title, status, publish_at, (status='published' and (publish_at is null or publish_at<=now())) as live from articles order by (status='published') desc, coalesce(publish_at, created_at) desc limit 300`) });   // προεπισκόπηση της δημόσιας κάρτας σε κάθε κατάσταση
   if (st) return json({ giveaway: publicGiveaway(await one(+params.id), ['before', 'closed', 'after'].includes(st) ? st : 'before') });
   return json(await detail(+params.id));
 }, { perm: 'community' });
 export const PUT = route(async (req, { params }, user) => {
-  await one(+params.id); const g = cleanGiveaway(await body(req));
+  const old = await one(+params.id); const g = cleanGiveaway(await body(req));
+  // η καμπάνια αλλάζει ΜΟΝΟ από την ενέργεια «campaign»: εδώ κρατιέται όπως είναι αποθηκευμένη
+  if (old.config?.campaign) g.config.campaign = old.config.campaign;
   await q(`update giveaways set title=$2,subtitle=$3,body=$4,style=$5,accent=$6,cover=$7,prize=$8,value=$9,status=$10,ends_at=$11,config=$12,updated_at=now() where id=$1`,
     [+params.id, g.title, g.subtitle, g.body, g.style, g.accent, g.cover, g.prize, g.value, g.status, g.ends_at, JSON.stringify(g.config)]);
   // οι σωστές λέξεις μπορεί να άλλαξαν: ξαναελέγχονται όλες οι συμμετοχές
@@ -57,6 +61,20 @@ export const POST = route(async (req, { params }, user) => {
         and not test and (verdict='valid' or (verdict='auto' and correct is true)) order by created_at, id limit 1`, [g.id]);
       if (!es.length) return json({ error: 'Δεν υπάρχει ακόμα σωστή συμμετοχή. Έλεγξε ότι έχεις γράψει τις σωστές λέξεις στις ρυθμίσεις ή σημείωσε χειροκίνητα όποια είναι έγκυρη.' }, 400);
       return json({ entry: es[0] });
+    }
+    case 'campaign': {   // καμπάνια προβολής: έναρξη (με επιλογή άρθρου), παύση, αλλαγές
+      const prev = g.config?.campaign || {};
+      const c = cleanCampaign(b.campaign || {}, prev);
+      if (b.campaign?.on && !c.article_id) return json({ error: 'Διάλεξε πρώτα το άρθρο με τις κρυμμένες λέξεις.' }, 400);
+      if (c.on || c.article_id) {
+        const art = c.article_id ? (await q("select id, title, status, (status='published' and (publish_at is null or publish_at<=now())) as live from articles where id=$1", [c.article_id]))[0] : null;
+        if (!art) return json({ error: 'Διάλεξε το άρθρο με τις κρυμμένες λέξεις.' }, 400);
+        if (c.on && !art.live) return json({ error: `Το άρθρο «${art.title}» δεν είναι ακόμα δημοσιευμένο. Δημοσίευσέ το πρώτα, αλλιώς οι μαθητές δεν θα μπορούν να το ανοίξουν.` }, 400);
+      }
+      if (c.on && !c.started_at) c.started_at = new Date().toISOString();   // πρώτη έναρξη
+      await q("update giveaways set config = jsonb_set(coalesce(config,'{}'::jsonb), '{campaign}', $2::jsonb), updated_at=now() where id=$1", [g.id, JSON.stringify(c)]);
+      await logActivity(user, c.on ? (prev.on ? 'Αλλαγές στην καμπάνια giveaway' : 'Έναρξη καμπάνιας giveaway') : 'Παύση καμπάνιας giveaway', g.title);
+      return json(await detail(g.id));
     }
     /* ---------- δοκιμές της σύνταξης (δεν επηρεάζουν τον πραγματικό διαγωνισμό) ---------- */
     case 'test_entry': {

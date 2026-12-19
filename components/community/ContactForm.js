@@ -5,6 +5,7 @@ import Mascot from '../Mascot';
 import { api } from '@/lib/clientUpload';
 import { TICKET_KINDS } from '@/lib/community.mjs';
 import GiveawayCard from '../giveaway/GiveawayCard';
+import { markSent } from '../giveaway/Promo';
 
 /** Φόρμα επικοινωνίας → αίτημα (ticket) με αριθμό και σύνδεσμο παρακολούθησης. */
 export default function ContactForm({ student, initialKind = 'idea', giveaway = null, testGiveawayId = 0 }) {
@@ -20,7 +21,11 @@ export default function ContactForm({ student, initialKind = 'idea', giveaway = 
         if (!f.terms) throw new Error('Για να πάρεις μέρος, αποδέξου τους Όρους και Προϋποθέσεις του διαγωνισμού.');
         const r = await api(`/api/admin/giveaways/${testGiveawayId}`, { method: 'POST', body: { a: 'test_entry', name: f.name, email: f.email, answers: f.answers } });
         setDone({ ok: true, ref: 'ΔΟΚΙΜΗ', giveaway: true, test: true, correct: r.correct });
-      } else setDone(await api('/api/contact', { method: 'POST', body: f }));
+      } else {
+        const r = await api('/api/contact', { method: 'POST', body: f });
+        if (r?.giveaway && giveaway?.id) markSent(giveaway.id);   // η καμπάνια σταματά να του ζητά συμμετοχή
+        setDone(r);
+      }
     } catch (x) { setErr(x.message); }
     setBusy(false);
   };

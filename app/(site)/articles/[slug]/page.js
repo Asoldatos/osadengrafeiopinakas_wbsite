@@ -10,6 +10,8 @@ import ArticleSocial from '@/components/community/ArticleSocial';
 import ArticleTools from '@/components/ArticleTools';
 import { imageOnly } from '@/lib/media';
 import { fmtDate, toEmbed, safeUrl, SITE_URL } from '@/lib/util';
+import { PromoBanner, PromoTarget } from '@/components/giveaway/Promo';
+import { getPromo } from '@/lib/giveawayPromo';
 
 async function load(params, sp) {
   const admin = sp?.preview ? await getAdmin() : null;
@@ -28,7 +30,9 @@ export async function generateMetadata({ params, searchParams }) {
 export default async function ArticlePage({ params, searchParams }) {
   const a = await load(params, searchParams);
   if (!a) notFound();
-  const [rel, adj, site] = await Promise.all([getRelated(a), getAdjacent(a), getSite()]);
+  const [rel, adj, site, promo] = await Promise.all([getRelated(a), getAdjacent(a), getSite(), getPromo()]);
+  // καμπάνια: το άρθρο με τις κρυμμένες λέξεις παίρνει οδηγίες· τα υπόλοιπα μια διαφήμιση στο τέλος
+  const isTarget = !!promo && promo.article?.id === a.id && promo.grid.guide.target, adOther = !!promo && promo.article?.id !== a.id && promo.grid.card.article;
   const words = a.content.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
   const mins = Math.max(1, Math.round(words / 200));
   const url = `${SITE_URL}/articles/${a.slug}`;
@@ -52,11 +56,14 @@ export default async function ArticlePage({ params, searchParams }) {
         <div className={site.ui !== 'classic' ? 'art-grid' : 'wrap narrow'}>
           {site.ui !== 'classic' && <ArticleTools url={url} />}
           <div className={site.ui !== 'classic' ? 'art-col' : undefined}>
+          {isTarget && <PromoTarget p={promo} where="top" />}
           <div id="article-body" className="prose big" dangerouslySetInnerHTML={{ __html: a.content }} />
           {(a.videos || []).map((v, i) => { const e = toEmbed(v); return e ? <figure key={i} className="art-fig">{e.kind === 'video' ? <video className="hs-media" src={e.src} controls playsInline preload="metadata" /> : <div className="embed"><iframe src={e.src} title={`Βίντεο ${i + 1}`} allow="fullscreen; picture-in-picture" allowFullScreen loading="lazy" /></div>}</figure> : null; })}
           {a.gallery?.length > 0 && <div className="gal art-gal">{a.gallery.map((g, i) => <Pic key={i} src={g} alt={`Εικόνα ${i + 1} του άρθρου`} ratio="4/3" sizes="(max-width:800px) 50vw, 33vw" />)}</div>}
           {a.links?.length > 0 && <aside className="linkbox"><h2>Σύνδεσμοι</h2><ul>{a.links.map((l, i) => <li key={i}><a href={safeUrl(l.url)} target="_blank" rel="noopener noreferrer">{l.label || l.url} ↗</a></li>)}</ul></aside>}
           {a.tags?.length > 0 && <p className="tags">{a.tags.map((t) => <Link key={t} className="chip" href={`/articles?tag=${encodeURIComponent(t)}`}>#{t}</Link>)}</p>}
+          {isTarget && <PromoTarget p={promo} where="bottom" />}
+          {adOther && <PromoBanner p={promo} variant="article" />}
           <ShareButtons url={url} title={a.title} />
           {a.status === 'published' && <ArticleSocial id={a.id} slug={a.slug} />}
           {a.author_name && a.author_bio && <aside className="authorbox"><strong>{a.author_name}</strong><p>{a.author_bio}</p></aside>}

@@ -5,7 +5,8 @@ import { api, toast } from '@/lib/clientUpload';
 import { ImageField } from './Fields';
 import GiveawayCard from '../giveaway/GiveawayCard';
 import { GiftCard } from '../giveaway/Visuals';
-import { GW_CARDS, GW_CATEGORIES, GW_STYLES, GW_DEFAULTS, cardsFor, REVEAL_DEFAULT } from '@/lib/giveaway.mjs';
+import { GW_CARDS, GW_CATEGORIES, GW_STYLES, GW_DEFAULTS, cardsFor, REVEAL_DEFAULT, PROMO_ADS, PROMO_AREAS, PROMO_EVERY, PROMO_TEXT, cleanCampaign, fillPromo } from '@/lib/giveaway.mjs';
+import { PromoBar, PromoCard, PromoBanner, PromoTarget } from '../giveaway/Promo';
 import { defaultTerms } from '@/lib/giveawayTerms.mjs';
 import { fmtDate } from '@/lib/util';
 
@@ -46,10 +47,11 @@ export default function GiveawaysAdmin() {
       </aside>
       {!g ? <div className="gwa-empty card"><h2>Giveaways</h2><p className="muted">Φτιάξε ένα giveaway: εμφανίζεται στη σελίδα Επικοινωνία, οι αναγνώστες δηλώνουν συμμετοχή, κάνεις κλήρωση και ο νικητής διαλέγει δωροκάρτα στη δική του σελίδα.</p><button type="button" className="btn btn-primary" onClick={create}>Νέο giveaway</button></div> : (
         <div className="gwa-main">
-          <div className="gwa-tabs" role="tablist">{[['setup', 'Ρυθμίσεις & εμφάνιση'], ['terms', 'Όροι'], ['cards', 'Δωροκάρτες'], ['entries', `Συμμετοχές (${d?.entries?.length || 0})`], ['winner', 'Νικητής & παράδοση'], ['test', 'Δοκιμή']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <div className="gwa-tabs" role="tablist">{[['setup', 'Ρυθμίσεις & εμφάνιση'], ['terms', 'Όροι'], ['cards', 'Δωροκάρτες'], ['entries', `Συμμετοχές (${d?.entries?.length || 0})`], ['winner', 'Νικητής & παράδοση'], ['promo', g.config?.campaign?.on ? 'Καμπάνια (ενεργή)' : 'Καμπάνια'], ['test', 'Δοκιμή']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
 
           {tab === 'setup' && <div className="gwa-split">
             <div className="gwa-form card">
+              {d?.giveaway?.config?.campaign?.started_at && <AdsSwitch on={!!d.giveaway.config.campaign.on} busy={busy} onChange={async (v) => { const r = await act('campaign', { campaign: { ...d.giveaway.config.campaign, on: v } }); if (r?.giveaway) { setG((x) => ({ ...x, config: { ...x.config, campaign: r.giveaway.config.campaign } })); toast(v ? 'Οι διαφημίσεις τρέχουν ξανά.' : 'Οι διαφημίσεις σταμάτησαν. Ο διαγωνισμός συνεχίζει κανονικά.'); } }} onEdit={() => setTab('promo')} />}
               <label className="gwa-vis"><input type="checkbox" checked={g.config?.visible !== false} onChange={(e) => cfgSet({ visible: e.target.checked })} /><span><b>Ορατό στη σελίδα Επικοινωνία</b><small>Αν το κλείσεις, η κάρτα και η επιλογή συμμετοχής εξαφανίζονται αμέσως.</small></span></label>
               <label>Τίτλος<input value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} /></label>
               <label>Υπότιτλος<input value={g.subtitle} onChange={(e) => setG({ ...g, subtitle: e.target.value })} /></label>
@@ -75,6 +77,8 @@ export default function GiveawaysAdmin() {
           </div>}
 
           {tab === 'test' && <TestLab g={g} d={d} id={id} act={act} busy={busy} />}
+
+          {tab === 'promo' && <Campaign g={g} d={d} id={id} act={act} busy={busy} onSaved={(c) => setG((x) => ({ ...x, config: { ...x.config, campaign: c } }))} />}
 
           {tab === 'terms' && <div className="card gwa-form">
             <p className="muted">Οι Όροι φαίνονται στη σελίδα <a href="/giveaway/terms" target="_blank" rel="noreferrer">/giveaway/terms</a> και οι συμμετέχοντες τους αποδέχονται πριν στείλουν. Αν το πεδίο μείνει κενό, χρησιμοποιούνται οι προεπιλεγμένοι, με τις ημερομηνίες, την αξία, το email και το κανάλι από τις ρυθμίσεις. Γραμμές που ξεκινούν με «Α. », «Β. »… γίνονται επικεφαλίδες, με «- » κουκκίδες.</p>
@@ -198,4 +202,124 @@ function TestLab({ g, d, id, act, busy }) {
         <button type="button" className="btn btn-ghost danger" disabled={busy || !(d?.test?.entries?.length || d?.test?.claims?.length)} onClick={() => window.confirm('Να διαγραφούν όλες οι δοκιμές;') && act('test_clear')}>Διαγραφή όλων των δοκιμών</button></div>
     </div>
   );
+}
+
+/* ================= Καμπάνια: ο διαγωνισμός παντού στον ιστότοπο (μπάρα, αναδυόμενο, διαφημίσεις) ================= */
+const WIZ = ['Άρθρο με τις λέξεις', 'Πού θα φαίνεται', 'Έναρξη'];
+function Campaign({ g, d, id, act, busy, onSaved }) {
+  const saved = d?.giveaway?.config?.campaign || null;
+  const [c, setC] = useState(() => cleanCampaign(saved || {}, saved || {})), [arts, setArts] = useState(null), [qs, setQs] = useState(''), [step, setStep] = useState(0), [pv, setPv] = useState('popup');
+  useEffect(() => { api(`/api/admin/giveaways/${id}?articles=1`).then((r) => setArts(r.articles)).catch(() => setArts([])); }, [id]);
+  useEffect(() => { setC(cleanCampaign(saved || {}, saved || {})); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
+  const started = !!saved?.started_at, art = arts?.find((a) => a.id === c.article_id);
+  const send = async (patch = {}) => { const r = await act('campaign', { campaign: { ...c, ...patch } }); if (r?.giveaway) { onSaved(r.giveaway.config.campaign); toast(patch.on === true && !started ? 'Η καμπάνια ξεκίνησε!' : patch.on === false && saved?.on ? 'Οι διαφημίσεις σταμάτησαν. Ο διαγωνισμός συνεχίζει κανονικά.' : patch.on === true && !saved?.on ? 'Οι διαφημίσεις τρέχουν ξανά.' : 'Αποθηκεύτηκε.'); } return r; };
+  const setGrid = (grid) => setC((x) => ({ ...x, grid }));
+  const setText = (k, v) => setC((x) => ({ ...x, text: { ...x.text, [k]: v } }));
+  const open = g.status === 'open', visible = g.config?.visible !== false, n = +g.config?.words?.count || 0;
+  // ζωντανή προεπισκόπηση με τα τωρινά (μη αποθηκευμένα) κείμενα
+  const T = {}; for (const [k, v] of Object.entries(c.text)) T[k] = fillPromo(v || PROMO_TEXT[k], n);
+  const P = { id: 0, key: 'preview', phase: 'open', style: g.style, accent: g.accent, title: g.title, words: n, ends_at: g.ends_at ? new Date(g.ends_at).toISOString() : REVEAL_DEFAULT, reveal_at: g.config?.reveal_at ? new Date(g.config.reveal_at).toISOString() : REVEAL_DEFAULT, youtube: g.config?.youtube || '', article: art ? { id: art.id, slug: art.slug, title: art.title } : null, grid: c.grid, every: c.every, delay: c.delay, text: T };
+  const list = (arts || []).filter((a) => !qs || a.title.toLowerCase().includes(qs.toLowerCase()));
+  const warn = [!visible && 'Ο διαγωνισμός είναι κρυφός (Ρυθμίσεις → «Ορατό»): η καμπάνια δεν θα φαίνεται.', !open && 'Ο διαγωνισμός δεν είναι «Ανοιχτός»: οι διαφημίσεις θα δείχνουν μόνο το live, όχι συμμετοχή.', art && !art.live && 'Το άρθρο δεν είναι δημοσιευμένο ακόμα.'].filter(Boolean);
+
+  const Picker = (
+    <div className="gwc-pick">
+      <input type="search" placeholder="Αναζήτηση άρθρου…" value={qs} onChange={(e) => setQs(e.target.value)} aria-label="Αναζήτηση άρθρου" />
+      {arts === null ? <p className="muted">Φόρτωση άρθρων…</p> : !list.length ? <p className="muted">Δεν βρέθηκε άρθρο. Γράψε πρώτα την ανακοίνωση με τις κρυμμένες λέξεις στα Άρθρα.</p> :
+        <ul className="gwc-arts" role="listbox" aria-label="Άρθρα">{list.slice(0, 60).map((a) => <li key={a.id}><button type="button" role="option" aria-selected={c.article_id === a.id} className={c.article_id === a.id ? 'on' : ''} onClick={() => setC((x) => ({ ...x, article_id: a.id }))}>
+          <b>{a.title}</b><small>{a.live ? 'Δημοσιευμένο' : a.status === 'draft' ? 'Πρόχειρο: δημοσίευσέ το πρώτα' : 'Δεν έχει βγει ακόμα'} · /articles/{a.slug}</small></button></li>)}</ul>}
+    </div>);
+  const Places = <AdMatrix grid={c.grid} onChange={setGrid} />;
+  const Freq = (
+    <div className="gwa-2"><label>Αναδυόμενο: κάθε πότε<select value={c.every} onChange={(e) => setC({ ...c, every: e.target.value })}>{Object.entries(PROMO_EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><small className="muted">Δεν ξαναβγαίνει σε όποιον έχει ήδη στείλει συμμετοχή.</small></label>
+      <label>Καθυστέρηση (δευτερόλεπτα)<input type="number" min="1" max="30" value={c.delay} onChange={(e) => setC({ ...c, delay: e.target.value })} /></label></div>);
+  const Preview = (
+    <div className="gwc-prev"><div className="row wrap gwa-states">{[['popup', 'Αναδυόμενο'], ['bar', 'Μπάρα'], ['home', 'Αρχική'], ['article', 'Άλλα άρθρα'], ['target', 'Άρθρο διαγωνισμού']].map(([k, l]) => <button key={k} type="button" className={`tuted-chip${pv === k ? ' on' : ''}`} onClick={() => setPv(k)}>{l}</button>)}</div>
+      <div className="gwc-stage">
+        {pv === 'popup' && <PromoCard p={P} prog={{ read: false, sent: false }} preview />}
+        {pv === 'bar' && <PromoBar p={P} preview />}
+        {pv === 'home' && <PromoBanner p={P} variant="home" preview />}
+        {pv === 'article' && <PromoBanner p={P} variant="article" preview />}
+        {pv === 'target' && <><PromoTarget p={P} where="top" preview /><p className="muted gwc-dots">… το κείμενο του άρθρου …</p><PromoTarget p={P} where="bottom" preview /></>}
+      </div></div>);
+
+  if (!started) return (   // ΠΡΩΤΗ ΕΝΑΡΞΗ: οδηγός σε τρία βήματα, ξεκινά με την επιλογή του άρθρου
+    <div className="gwc">
+      <div className="card gwa-form"><h3>Ξεκίνα την καμπάνια του διαγωνισμού</h3>
+        <p className="muted">Ο διαγωνισμός θα φαίνεται σε όλο τον ιστότοπο: μπάρα στην κορυφή, αναδυόμενο παράθυρο, κουμπί, διαφημίσεις στην αρχική και στα άρθρα. Όλα οδηγούν τους μαθητές με τη σειρά: <b>άρθρο με τις λέξεις → φόρμα συμμετοχής</b>.</p>
+        <ol className="gwc-wiz">{WIZ.map((l, i) => <li key={l} className={i < step ? 'done' : i === step ? 'now' : ''}><i>{i + 1}</i>{l}</li>)}</ol>
+        {step === 0 && <><h4>Ποιο άρθρο έχει τις κρυμμένες λέξεις;</h4>{Picker}
+          <div className="gwa-save"><button type="button" className="btn btn-primary" disabled={!c.article_id} onClick={() => setStep(1)}>Συνέχεια</button>{art && !art.live && <span className="gwc-warn">Το άρθρο δεν είναι δημοσιευμένο: δημοσίευσέ το πριν την έναρξη.</span>}</div></>}
+        {step === 1 && <><h4>Ποια διαφήμιση τρέχει πού;</h4>{Places}{Freq}
+          <div className="gwa-save"><button type="button" className="btn btn-ghost" onClick={() => setStep(0)}>Πίσω</button><button type="button" className="btn btn-primary" onClick={() => setStep(2)}>Συνέχεια</button></div></>}
+        {step === 2 && <><h4>Έλεγχος και έναρξη</h4>
+          <ul className="gwa-checks">{[[!!art, art ? `Άρθρο: «${art.title}»` : 'Άρθρο: δεν επιλέχθηκε'], [!!art?.live, 'Το άρθρο είναι δημοσιευμένο'], [visible, 'Ο διαγωνισμός είναι ορατός'], [open, 'Ο διαγωνισμός δέχεται συμμετοχές («Ανοιχτό»)'], [n > 0, `Κρυμμένες λέξεις: ${n || 'δεν ορίστηκε πλήθος'}`], [Object.values(c.grid).some((row) => Object.values(row).some(Boolean)), `Διαφημίσεις: ${Object.entries(c.grid).filter(([, row]) => Object.values(row).some(Boolean)).map(([k]) => PROMO_ADS[k].label).join(', ') || 'καμία'}`]].map(([ok, l]) =>
+            <li key={l} className={ok ? 'ok' : 'no'}><span aria-hidden="true">{ok ? '✓' : '!'}</span><div><b>{l}</b></div></li>)}</ul>
+          <div className="gwa-save"><button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>Πίσω</button>
+            <button type="button" className="btn btn-primary" disabled={busy || !art?.live} onClick={() => send({ on: true })}>Έναρξη καμπάνιας</button></div></>}
+      </div>
+      <div className="card"><h3>Προεπισκόπηση</h3>{Preview}</div>
+    </div>);
+
+  return (
+    <div className="gwc">
+      <div className="card gwa-form">
+        <AdsSwitch on={!!saved.on} busy={busy || (!saved.on && !art?.live)} onChange={(v) => send({ on: v })} />
+        <p className="muted gwc-since">Η καμπάνια ξεκίνησε {new Date(saved.started_at).toLocaleString('el-GR', { timeZone: 'Europe/Athens', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} και σβήνει μόνη της 3 ώρες μετά την αποκάλυψη. Οι αλλαγές παρακάτω (πίνακας, κείμενα) αποθηκεύονται με «Αποθήκευση».</p>
+        {warn.map((w) => <p key={w} className="gwc-warn">{w}</p>)}
+        <h4>Το άρθρο με τις κρυμμένες λέξεις</h4>
+        {art ? <p className="gwc-art"><b>«{art.title}»</b> <a href={`/articles/${art.slug}`} target="_blank" rel="noreferrer">Άνοιγμα</a></p> : <p className="gwc-warn">Το άρθρο δεν βρέθηκε (ίσως διαγράφηκε). Διάλεξε άλλο.</p>}
+        <details><summary>Αλλαγή άρθρου</summary>{Picker}</details>
+        <h4>Ποια διαφήμιση τρέχει πού</h4>{Places}{Freq}
+        <h4>Κείμενα</h4>
+        <p className="muted">Το <code>{'{n}'}</code> γίνεται το πλήθος των λέξεων ({n || '—'}).</p>
+        <label>Μπάρα<input value={c.text.bar} maxLength={160} onChange={(e) => setText('bar', e.target.value)} /></label>
+        <label>Τίτλος αναδυόμενου και διαφημίσεων<input value={c.text.title} maxLength={160} onChange={(e) => setText('title', e.target.value)} /></label>
+        <label>Κείμενο<textarea rows={3} maxLength={400} value={c.text.text} onChange={(e) => setText('text', e.target.value)} /></label>
+        <div className="gwa-2"><label>Κουμπί άρθρου<input value={c.text.ctaArticle} maxLength={40} onChange={(e) => setText('ctaArticle', e.target.value)} /></label><label>Κουμπί φόρμας<input value={c.text.ctaSubmit} maxLength={40} onChange={(e) => setText('ctaSubmit', e.target.value)} /></label></div>
+        <label>Σημείωση στην αρχή του άρθρου του διαγωνισμού<textarea rows={2} maxLength={400} value={c.text.note} onChange={(e) => setText('note', e.target.value)} /></label>
+        <div className="gwa-save"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => send({ on: saved.on })}>Αποθήκευση</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setC((x) => ({ ...x, text: { ...PROMO_TEXT } }))}>Προεπιλεγμένα κείμενα</button></div>
+      </div>
+      <div className="card"><h3>Προεπισκόπηση</h3>{Preview}<p className="muted">Οι επισκέπτες βλέπουν πρώτα «{T.ctaArticle}» και, αφού ανοίξουν το άρθρο, «{T.ctaSubmit}». Όποιος στείλει συμμετοχή δεν ξαναβλέπει το αναδυόμενο.</p></div>
+    </div>);
+}
+
+/** Ο γενικός διακόπτης: σταματά ΟΛΕΣ τις διαφημίσεις, ο διαγωνισμός συνεχίζει κανονικά. */
+function AdsSwitch({ on, busy, onChange, onEdit }) {
+  return (
+    <div className={`gwc-master${on ? ' on' : ''}`}>
+      <button type="button" role="switch" aria-checked={on} className="gwc-sw" disabled={busy} onClick={() => onChange(!on)}><span /></button>
+      <div><b>{on ? 'Οι διαφημίσεις τρέχουν' : 'Οι διαφημίσεις είναι σταματημένες'}</b>
+        <small>{on ? 'Μπάρα, αναδυόμενο, κουμπί και κάρτες φαίνονται όπως ορίζει ο πίνακας. Κλείσ’ το για να σταματήσουν όλες μαζί.' : 'Κανένας επισκέπτης δεν βλέπει διαφήμιση. Ο διαγωνισμός συνεχίζει κανονικά: η κάρτα στην Επικοινωνία και οι συμμετοχές δεν επηρεάζονται.'}</small></div>
+      {onEdit && <button type="button" className="btn btn-ghost sm" onClick={onEdit}>Ρυθμίσεις διαφημίσεων</button>}
+    </div>);
+}
+
+/** Πίνακας «ποια διαφήμιση τρέχει πού»: γραμμές = είδη, στήλες = περιοχές του ιστότοπου. */
+const PRESETS = {
+  all: ['Παντού', () => true],
+  calm: ['Διακριτικά (χωρίς αναδυόμενο)', (ad) => ad !== 'popup'],
+  main: ['Μόνο αρχική και άρθρα', (ad, a) => ['home', 'list', 'target', 'article'].includes(a)],
+  min: ['Ελάχιστα (κάρτες και οδηγίες)', (ad) => ad === 'card' || ad === 'guide'],
+};
+function AdMatrix({ grid, onChange }) {
+  const areas = Object.keys(PROMO_AREAS), ads = Object.keys(PROMO_ADS);
+  const can = (ad, a) => PROMO_ADS[ad].allow.includes(a);
+  const set = (ad, a, v) => onChange({ ...grid, [ad]: { ...grid[ad], [a]: v } });
+  const row = (ad) => { const allOn = PROMO_ADS[ad].allow.every((a) => grid[ad][a]); const n = { ...grid[ad] }; for (const a of PROMO_ADS[ad].allow) n[a] = !allOn; onChange({ ...grid, [ad]: n }); };
+  const col = (a) => { const cells = ads.filter((ad) => can(ad, a)), allOn = cells.every((ad) => grid[ad][a]); const n = { ...grid }; for (const ad of cells) n[ad] = { ...n[ad], [a]: !allOn }; onChange(n); };
+  const preset = (f) => { const n = {}; for (const ad of ads) { n[ad] = {}; for (const a of PROMO_ADS[ad].allow) n[ad][a] = !!f(ad, a) && (ad !== 'bar' || a !== 'contact'); } onChange(n); };
+  const count = ads.reduce((k, ad) => k + Object.values(grid[ad]).filter(Boolean).length, 0);
+  return (
+    <div className="gwc-mx">
+      <div className="row wrap gwc-presets"><span className="muted">Γρήγορα:</span>{Object.entries(PRESETS).map(([k, [l, f]]) => <button key={k} type="button" className="tuted-chip" onClick={() => preset(f)}>{l}</button>)}
+        <button type="button" className="tuted-chip" onClick={() => preset(() => false)}>Καμία</button><span className="muted">{count} ενεργές θέσεις</span></div>
+      <div className="gwc-mx-scroll"><table className="gwc-mx-t">
+        <thead><tr><th scope="col" className="gwc-mx-c0">Διαφήμιση \ Σελίδα</th>{areas.map((a) => <th key={a} scope="col"><button type="button" className="gwc-mx-h" title={`${PROMO_AREAS[a].label}: όλα ναι/όχι`} onClick={() => col(a)}>{PROMO_AREAS[a].short}</button></th>)}</tr></thead>
+        <tbody>{ads.map((ad) => <tr key={ad}><th scope="row" className="gwc-mx-c0"><button type="button" className="gwc-mx-r" title="Όλη η γραμμή ναι/όχι" onClick={() => row(ad)}><b>{PROMO_ADS[ad].label}</b><small>{PROMO_ADS[ad].desc}</small></button></th>
+          {areas.map((a) => <td key={a}>{can(ad, a) ? <label className={`gwc-cell${grid[ad][a] ? ' on' : ''}`}><input type="checkbox" checked={!!grid[ad][a]} onChange={(e) => set(ad, a, e.target.checked)} aria-label={`${PROMO_ADS[ad].label}: ${PROMO_AREAS[a].label}`} /></label> : <span className="gwc-na" title="Δεν γίνεται εδώ">–</span>}</td>)}</tr>)}</tbody>
+      </table></div>
+      <small className="muted">Πάτα όνομα γραμμής ή στήλης για να τα ανοίξεις/κλείσεις όλα μαζί. Το αναδυόμενο δεν βγαίνει ποτέ στη φόρμα συμμετοχής ούτε στο ίδιο το άρθρο του διαγωνισμού.</small>
+    </div>);
 }

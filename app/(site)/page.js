@@ -4,10 +4,12 @@ import Game3D from '@/components/play/Game3D';
 import CommunityStrip from '@/components/community/CommunityStrip';
 import { getPage, getSiteData, getSite } from '@/lib/data';
 import { SITE_URL } from '@/lib/util';
+import { PromoBanner } from '@/components/giveaway/Promo';
+import { getPromo } from '@/lib/giveawayPromo';
 
 export async function generateMetadata() { const s = await getSite(); return { title: { absolute: `${s.name} – ${s.tagline}` }, alternates: { canonical: '/' } }; }
 export default async function Home() {
-  const [sections, data, site] = await Promise.all([getPage('home'), getSiteData(), getSite()]);
+  const [sections, data, site, promo] = await Promise.all([getPage('home'), getSiteData(), getSite(), getPromo()]);
   if (!sections) notFound();
   // το 3D παιχνίδι μπαίνει αμέσως κάτω από την πρώτη ενότητα (συνήθως το hero) για να το βλέπουν όλοι
   const [first, ...rest] = sections;
@@ -22,6 +24,7 @@ export default async function Home() {
   return (<>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
     <Sections sections={first ? [first] : []} data={data} site={site} leadId={leadId} />
+    {promo && promo.grid.card.home && <div className="wrap"><PromoBanner p={promo} variant="home" /></div>}
     <div className="wrap"><Game3D /></div>
     <CommunityStrip />
     {rest.length > 0 && <Sections sections={rest} data={data} site={site} leadId={leadId} />}
