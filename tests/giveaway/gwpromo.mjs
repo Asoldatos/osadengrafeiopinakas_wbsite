@@ -78,9 +78,18 @@ if (OTHER) { h = await page(`/articles/${OTHER.slug}`); ok(!h.includes('gwp-ban-
 await req('POST', `/api/admin/giveaways/${gid}`, { a: 'campaign', campaign: { on: true, article_id: ART.id, grid: { guide: { target: false } } } }, { admin: true });
 h = await page(`/articles/${ART.slug}`); ok(!h.includes('gwp-note') && h.includes('gwp-bar'), 'κλειστές οδηγίες στο άρθρο του διαγωνισμού');
 
+console.log('Πίνακας χωρίς καμία θέση: η σύνταξη βλέπει τον λόγο');
+const NONE = { bar: {}, popup: {}, fab: {}, card: {}, guide: {} }; for (const k of Object.keys(NONE)) for (const ar of ['home', 'list', 'target', 'article', 'editions', 'play', 'videos', 'community', 'contact', 'other']) NONE[k][ar] = false;
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'campaign', campaign: { on: true, article_id: ART.id, grid: NONE } }, { admin: true });
+ok(r.j.now && r.j.now.active === false && r.j.now.why.some((w) => /καμία θέση/.test(w)), 'ενεργός διακόπτης + άδειος πίνακας → προειδοποίηση «καμία θέση»');
+h = await page('/'); ok(!h.includes('gwp-bar') && !h.includes('gwp-ban'), 'και πράγματι οι επισκέπτες δεν βλέπουν τίποτα');
+r = await req('POST', `/api/admin/giveaways/${gid}`, { a: 'campaign', campaign: { on: true, article_id: ART.id } }, { admin: true });
+ok(r.j.now?.active === true && r.j.now.ads.bar?.includes('home') && r.j.now.ads.card?.includes('home'), '«Παντού» → «οι επισκέπτες βλέπουν τώρα» μπάρα και κάρτα στην αρχική');
+
 console.log('Γενικός διακόπτης: σταματούν οι διαφημίσεις, ΟΧΙ ο διαγωνισμός');
 await req('POST', `/api/admin/giveaways/${gid}`, { a: 'campaign', campaign: { on: false, article_id: ART.id } }, { admin: true });
 h = await page('/'); ok(!h.includes('gwp-'), 'διακόπτης κλειστός: καμία διαφήμιση');
+r = await req('GET', `/api/admin/giveaways/${gid}`, null, { admin: true }); ok(r.j.now?.active === false && r.j.now.why.some((w) => /διακόπτης/.test(w)), 'η σύνταξη βλέπει «ο διακόπτης είναι κλειστός»');
 r = await req('GET', '/api/giveaway'); ok(r.j?.giveaway?.open === true, 'ο διαγωνισμός μένει ανοιχτός και δέχεται συμμετοχές');
 h = await page('/contact'); ok(h.includes('gw-banner') && !h.includes('gwp-'), 'η κάρτα στην Επικοινωνία φαίνεται κανονικά, χωρίς διαφημίσεις');
 h = await page(`/articles/${ART.slug}`); ok(!h.includes('gwp-note'), 'παύση: ούτε οδηγίες στο άρθρο');

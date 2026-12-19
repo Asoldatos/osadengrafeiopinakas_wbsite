@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { revalidatePath } from 'next/cache';
+import { promoStatus } from '@/lib/giveawayPromo';
 import { q, logActivity } from '@/lib/db';
 import { route, json, body } from '@/lib/guard';
 import { cleanText } from '@/lib/sanitize';
@@ -16,8 +18,10 @@ const claims = (id) => q(`${CL} and not test order by id desc`, [id]);
 const testClaims = (id) => q(`${CL} and test order by id desc`, [id]);
 const EN = 'select id, ticket_id, name, email, answers, correct, verdict, created_at from giveaway_entries where giveaway_id=$1';
 /** Πλήρης εικόνα για τον πίνακα. Οι ΔΟΚΙΜΑΣΤΙΚΕΣ συμμετοχές/σελίδες νικητή κρατιούνται χωριστά και δεν μετράνε ποτέ στον διαγωνισμό. */
-const detail = async (id) => ({ giveaway: await one(id), entries: await q(`${EN} and not test order by created_at, id`, [id]), claims: await claims(id),
-  test: { entries: await q(`${EN} and test order by id desc`, [id]), claims: await testClaims(id) }, mail: mailConfigured() });
+const detail = async (id) => { const giveaway = await one(id); return { giveaway, now: await promoStatus(giveaway).catch(() => null), entries: await q(`${EN} and not test order by created_at, id`, [id]), claims: await claims(id),
+  test: { entries: await q(`${EN} and test order by id desc`, [id]), claims: await testClaims(id) }, mail: mailConfigured() }; };
+/** Μετά από αλλαγές που φαίνονται στους επισκέπτες: καμία σελίδα δεν μένει με παλιά έκδοση. */
+const fresh = () => { try { revalidatePath('/', 'layout'); } catch {} };
 
 export const GET = route(async (req, { params }) => {
   const sp = new URL(req.url).searchParams, st = sp.get('preview');
@@ -34,7 +38,7 @@ export const PUT = route(async (req, { params }, user) => {
     [+params.id, g.title, g.subtitle, g.body, g.style, g.accent, g.cover, g.prize, g.value, g.status, g.ends_at, JSON.stringify(g.config)]);
   // οι σωστές λέξεις μπορεί να άλλαξαν: ξαναελέγχονται όλες οι συμμετοχές
   for (const e of await q('select id, answers from giveaway_entries where giveaway_id=$1', [+params.id])) await q('update giveaway_entries set correct=$2 where id=$1', [e.id, checkAnswers(e.answers || [], g.config.words.answers)]);
-  await logActivity(user, 'Αλλαγές σε giveaway', g.title);
+  await logActivity(user, 'Αλλαγές σε giveaway', g.title); fresh();
   return json(await detail(+params.id));
 }, { perm: 'community' });
 export const DELETE = route(async (_r, { params }, user) => {
@@ -73,7 +77,7 @@ export const POST = route(async (req, { params }, user) => {
       }
       if (c.on && !c.started_at) c.started_at = new Date().toISOString();   // πρώτη έναρξη
       await q("update giveaways set config = jsonb_set(coalesce(config,'{}'::jsonb), '{campaign}', $2::jsonb), updated_at=now() where id=$1", [g.id, JSON.stringify(c)]);
-      await logActivity(user, c.on ? (prev.on ? 'Αλλαγές στην καμπάνια giveaway' : 'Έναρξη καμπάνιας giveaway') : 'Παύση καμπάνιας giveaway', g.title);
+      await logActivity(user, c.on ? (prev.on ? 'Αλλαγές στην καμπάνια giveaway' : 'Έναρξη καμπάνιας giveaway') : 'Παύση καμπάνιας giveaway', g.title); fresh();
       return json(await detail(g.id));
     }
     /* ---------- δοκιμές της σύνταξης (δεν επηρεάζουν τον πραγματικό διαγωνισμό) ---------- */
