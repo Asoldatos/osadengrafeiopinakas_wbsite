@@ -127,3 +127,18 @@
 }
 @media(prefers-reduced-motion:reduce){.lp *,.lp [data-rv]{animation:none!important;transition:none!important;opacity:1!important;transform:none}.lp-doodles *,.lp-squig{stroke-dashoffset:0}}
 @media(max-width:900px){body:has(.lp-bar.on) .totop{bottom:calc(84px + env(safe-area-inset-bottom))}}
+
+/* μουσική της σελίδας: μικρό «χάπι» κάτω δεξιά */
+.lp-music{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:41;display:flex;align-items:center;gap:10px;max-width:min(320px,calc(100vw - 32px));padding:8px 12px 8px 10px;
+  border:var(--bw) solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);box-shadow:0 4px 0 var(--ink);cursor:pointer;font:inherit;text-align:left;animation:lp-in .6s 1.2s both;transition:transform .15s}
+.lp-music:hover{transform:translateY(-2px)}.lp-music:active{transform:translateY(2px)}
+.lp-music svg{width:22px;height:22px;flex:none}
+.lp-mt{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.lp-mt b{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lp-mt small{font-size:.74rem;color:var(--muted)}
+.lp-eq{display:flex;align-items:flex-end;gap:2px;width:30px;height:30px;padding:7px 6px;border-radius:50%;background:var(--c3);border:2px solid var(--ink);flex:none}
+.lp-eq i{flex:1;height:30%;background:var(--ink);border-radius:1px}
+.lp-music.on .lp-eq i{animation:lp-eq .9s ease-in-out infinite}
+.lp-music.on .lp-eq i:nth-child(2){animation-delay:-.3s}.lp-music.on .lp-eq i:nth-child(3){animation-delay:-.6s}.lp-music.on .lp-eq i:nth-child(4){animation-delay:-.15s}
+@keyframes lp-eq{0%,100%{height:25%}50%{height:100%}}
+@media(max-width:900px){.lp-music{bottom:calc(84px + env(safe-area-inset-bottom))}.lp-mt small{display:none}}
+@media(prefers-reduced-motion:reduce){.lp-music.on .lp-eq i{animation:none;height:70%}}

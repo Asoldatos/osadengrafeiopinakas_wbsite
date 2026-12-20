@@ -15,6 +15,10 @@ ok(c.faq.length === 8 && !('evil' in c.faq[0]) && c.articlesCount === 12 && c.ar
 ok(c.sections.faq === false && !('hack' in c.sections) && c.sections.articles === true, 'ενότητες: μόνο γνωστές');
 ok(sourceOf({ gclid: 'abc' }) === 'google' && sourceOf({ utm_source: 'Insta<script>' }) === 'instascript' && sourceOf({}) === 'direct', 'πηγή: gclid → google, καθαρισμός utm_source');
 
+c = cleanLanding({ music: { on: true, url: 'javascript:alert(1)' } });
+ok(c.music.url === '' && c.music.on === false, 'μουσική: javascript: απορρίπτεται, χωρίς αρχείο δεν ενεργοποιείται');
+c = cleanLanding({ music: { on: true, url: '/audio/x.mp3', volume: 9, fadeInMs: -5, title: 'x'.repeat(200) } });
+ok(c.music.on && c.music.volume === 1 && c.music.fadeInMs === 0 && c.music.title.length === 80, 'μουσική: όρια έντασης, fade, τίτλου');
 console.log('Δικαιώματα');
 const H = { 'content-type': 'application/json', origin: B };
 let r = await fetch(B + '/api/admin/landing');
@@ -35,9 +39,11 @@ if (process.env.ADMIN_COOKIE) {
   const after = await (await fetch(B + '/api/admin/landing', { headers: A })).json();
   ok(sum(after, 'visits') - sum(before, 'visits') === 2 && sum(after, 'clicks') - sum(before, 'clicks') === 1 && sum(after, 'signups') - sum(before, 'signups') === 1, 'μετράει επισκέψεις/κλικ/εγγραφές');
   ok(after.days.length === 30 && after.bySrc.some((x) => x.src === 'lptest'), '30 ημέρες + ανά πηγή');
-  r = await fetch(B + '/api/admin/landing', { method: 'PUT', headers: A, body: JSON.stringify({ ...after.settings, title: 'Τίτλος τεστ <b>', sections: { ...after.settings.sections, faq: false } }) });
+  r = await fetch(B + '/api/admin/landing', { method: 'PUT', headers: A, body: JSON.stringify({ ...after.settings, title: 'Τίτλος τεστ <b>', sections: { ...after.settings.sections, faq: false }, music: { on: true, url: '/audio/christmas-music.mp3', title: 'Μουσική τεστ', volume: 0.5 } }) });
   ok(r.ok, 'αποθήκευση ρυθμίσεων');
-  let html = await (await fetch(B + '/welcome?utm_source=google')).text();
+  let html = await (await fetch(B + '/welcome')).text();
+  ok(html.includes('/audio/christmas-music.mp3') && html.includes('Μουσική τεστ'), 'η μουσική φτάνει στη σελίδα');
+  html = await (await fetch(B + '/welcome?utm_source=google')).text();
   ok(html.includes('Τίτλος τεστ &lt;b&gt;') && !html.includes('Τίτλος τεστ <b>'), 'ο τίτλος εμφανίζεται, χωρίς HTML');
   ok(html.includes('noindex') && !html.includes('Συχνές ερωτήσεις'), 'noindex + κρυμμένη ενότητα δεν εμφανίζεται');
   await fetch(B + '/api/admin/landing', { method: 'PUT', headers: A, body: JSON.stringify({ ...after.settings, on: false }) });

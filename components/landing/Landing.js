@@ -7,6 +7,7 @@ import NewsletterForm from '../NewsletterForm';
 import { PromoBanner } from '../giveaway/Promo';
 import { fmtDate } from '@/lib/util';
 import { sourceOf } from '@/lib/landing.mjs';
+import LandingMusic from './LandingMusic';
 
 /* =====================================================================================
    Σελίδα υποδοχής διαφημίσεων (/welcome). Ένας επισκέπτης που δεν μας ξέρει πρέπει μέσα
@@ -182,6 +183,8 @@ export default function Landing({ L, articles = [], stats = {}, promo, siteName 
         <h2 className="h2">Το επόμενο άρθρο σε περιμένει.</h2>
         <div className="btns center"><Cta href="/" kind="lp-main">Πάμε στην αρχική<span aria-hidden="true" className="lp-arr">→</span></Cta></div>
       </section>
+
+      <LandingMusic music={L.music} />
 
       {/* κουμπί που μένει κάτω στο κινητό */}
       <div className={`lp-bar${bar ? ' on' : ''}`} aria-hidden={!bar}>
