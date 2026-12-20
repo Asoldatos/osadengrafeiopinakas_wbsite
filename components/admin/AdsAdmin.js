@@ -26,6 +26,8 @@ export default function AdsAdmin() {
         <ol className="ads-steps">{steps.map(([ok, l]) => <li key={l} className={ok ? 'ok' : ''}><span aria-hidden="true">{ok ? '✓' : '·'}</span>{l}</li>)}</ol>
         <label className="lpa-switch"><input type="checkbox" checked={s.on} disabled={!s.client} onChange={(e) => set({ on: e.target.checked })} />
           <span><b>{s.on ? 'Οι διαφημίσεις είναι ενεργές' : 'Οι διαφημίσεις είναι κλειστές'}</b><small>{s.client ? 'Με ένα κλικ τις κλείνεις παντού, χωρίς να χάσεις τις ρυθμίσεις.' : 'Βάλε πρώτα τον κωδικό εκδότη.'}</small></span></label>
+        <label className="lpa-switch"><input type="checkbox" checked={s.verify || s.on} disabled={s.on || !s.client} onChange={(e) => set({ verify: e.target.checked })} />
+          <span><b>Κώδικας AdSense στις σελίδες</b><small>{s.on ? 'Φορτώνεται πάντα όσο οι διαφημίσεις είναι ανοιχτές.' : 'Χρειάζεται για να επαληθεύσει η Google τον ιστότοπο. Μόνος του δεν δείχνει διαφημίσεις (κράτα κλειστές τις «Αυτόματες διαφημίσεις» στο AdSense).'}</small></span></label>
         <label className="lpa-switch"><input type="checkbox" checked={s.test} onChange={(e) => set({ test: e.target.checked })} />
           <span><b>Δοκιμαστική λειτουργία</b><small>Οι διαφημίσεις φαίνονται αλλά δεν μετράνε (ούτε πληρώνουν). Κλείσ’ την όταν η Google εγκρίνει τον ιστότοπο.</small></span></label>
       </section>

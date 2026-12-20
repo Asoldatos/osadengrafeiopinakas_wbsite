@@ -20,6 +20,9 @@ const [a1, a2] = splitHtml(html, 4);
 ok(a1.endsWith('<p>Π3</p>') && a2.startsWith('<p>Π4</p>') && a1 + a2 === html, 'χωρισμός κειμένου μετά την 4η παράγραφο');
 ok(splitHtml('<p>a</p><p>b</p>', 4)[1] === '', 'μικρό άρθρο: όχι διαφήμιση στη μέση');
 
+const d = cleanAds({});
+ok(d.client === 'ca-pub-7899194454877427' && d.verify && !d.on, 'προεπιλογή: κωδικός osaden, επαλήθευση ναι, διαφημίσεις κλειστές');
+ok(cleanAds({ client: '' }).client === '' && !cleanAds({ client: '' }).verify, 'αν ο Superadmin σβήσει τον κωδικό, δεν φορτώνεται τίποτα');
 console.log('Δικαιώματα');
 const H = { 'content-type': 'application/json', origin: B };
 let r = await fetch(B + '/api/admin/ads');
@@ -49,9 +52,12 @@ if (process.env.ADMIN_COOKIE) {
   ok(!p.includes('class="adsbygoogle"'), 'επικοινωνία: καμία διαφήμιση');
   p = await (await fetch(B + '/welcome')).text();
   ok(!p.includes('class="adsbygoogle"'), '/welcome: καμία διαφήμιση (προεπιλογή)');
-  await fetch(B + '/api/admin/ads', { method: 'PUT', headers: A, body: JSON.stringify({ ...orig, client: PUB, on: false }) });
+  await fetch(B + '/api/admin/ads', { method: 'PUT', headers: A, body: JSON.stringify({ ...orig, client: PUB, on: false, verify: true }) });
   p = await (await fetch(B + '/')).text();
-  ok(!p.includes('class="adsbygoogle"') && !p.includes('adsbygoogle.js'), 'διακόπτης κλειστός: καμία διαφήμιση, ούτε script');
+  ok(!p.includes('class="adsbygoogle"') && p.includes('adsbygoogle.js?client=' + PUB), 'κλειστές + επαλήθευση: κώδικας στο HTML, καμία διαφήμιση');
+  await fetch(B + '/api/admin/ads', { method: 'PUT', headers: A, body: JSON.stringify({ ...orig, client: PUB, on: false, verify: false }) });
+  p = await (await fetch(B + '/')).text();
+  ok(!p.includes('class="adsbygoogle"') && !p.includes('adsbygoogle.js'), 'όλα κλειστά: καμία διαφήμιση, ούτε script');
   await fetch(B + '/api/admin/ads', { method: 'PUT', headers: A, body: JSON.stringify(orig) });
 }
 console.log(`\n${pass} επιτυχίες, ${fail} αποτυχίες`); process.exit(fail ? 1 : 0);

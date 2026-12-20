@@ -21,7 +21,6 @@ import { themeAvailability } from '@/lib/themes.mjs';
 import { can } from '@/lib/perms.mjs';
 import PromoLayer from '@/components/giveaway/Promo';
 import { getPromo } from '@/lib/giveawayPromo';
-import AdsScript from '@/components/ads/AdsScript';
 import AdSlot from '@/components/ads/AdSlot';
 import { getAds } from '@/lib/adsServer';
 import { adSlot } from '@/lib/ads.mjs';
@@ -86,7 +85,8 @@ export default async function SiteLayout({ children }) {
       <GamePromo />
       {site.ui !== 'classic' && <Masthead tagline={site.tagline} />}
       <SiteNav name={site.name} logoUrl={site.logoUrl} items={items} student={st ? { nickname: st.nickname, avatar: st.avatar, level: levelFor(st.xp) } : null} />
-      {ads.on && <AdsScript client={ads.client} landing={ads.landing} />}
+      {/* κώδικας AdSense στο HTML της σελίδας: όταν οι διαφημίσεις είναι ανοιχτές ή για την επαλήθευση της Google */}
+      {(ads.on || ads.verify) && <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ads.client}`} crossOrigin="anonymous" />}
       <main id="main">{children}</main>
       <AdSlot ad={adSlot(ads, 'footer')} className="wrap" />
       {st && <ChatFab />}
