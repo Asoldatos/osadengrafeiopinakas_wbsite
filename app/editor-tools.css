@@ -195,3 +195,9 @@
 @media(max-width:700px){.lpa-faq{grid-template-columns:1fr}}
 .lpa-save{position:sticky;bottom:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:10px 14px;border-radius:14px;background:#fff;border:2px solid #E2DCCD;box-shadow:0 10px 30px -14px rgba(0,0,0,.35)}
 .lpa-save span{margin-right:auto;font-weight:700;color:#6b6556}.lpa-save.on{border-color:#FFC21F;background:#FFF8DD}.lpa-save.on span{color:#7a5a00}
+.lpa-up{cursor:pointer}.lpa-audio{width:100%;max-width:520px;margin:10px 0 4px}
+.ads-steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 14px}
+.ads-steps li{display:flex;gap:6px;align-items:center;padding:6px 12px;border-radius:999px;background:#F6F3EC;color:#6b6556;font-weight:700;font-size:.88rem}
+.ads-steps li.ok{background:#DDF5E6;color:#1d6b3f}
+.ads-tbl input:not([type=checkbox]){width:100%;max-width:220px;font-family:ui-monospace,monospace}
+.ads-help ol{margin:0;padding-left:20px;line-height:1.6}.ads-help li{margin-bottom:6px}

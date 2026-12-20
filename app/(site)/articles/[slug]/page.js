@@ -14,6 +14,9 @@ import { PromoBanner, PromoTarget } from '@/components/giveaway/Promo';
 import WrappedPlayer from '@/components/wrapped/WrappedPlayer';
 import { cleanStory } from '@/lib/wrapped.mjs';
 import { getPromo } from '@/lib/giveawayPromo';
+import AdSlot from '@/components/ads/AdSlot';
+import { getAds } from '@/lib/adsServer';
+import { adSlot, splitHtml } from '@/lib/ads.mjs';
 
 async function load(params, sp) {
   const admin = sp?.preview ? await getAdmin() : null;
@@ -32,7 +35,10 @@ export async function generateMetadata({ params, searchParams }) {
 export default async function ArticlePage({ params, searchParams }) {
   const a = await load(params, searchParams);
   if (!a) notFound();
-  const [rel, adj, site, promo] = await Promise.all([getRelated(a), getAdjacent(a), getSite(), getPromo()]);
+  const [rel, adj, site, promo, ads] = await Promise.all([getRelated(a), getAdjacent(a), getSite(), getPromo(), getAds()]);
+  // διαφημίσεις μόνο σε δημοσιευμένα άρθρα (όχι σε προεπισκόπηση πρόχειρου)
+  const ad = (k) => (a.status === 'published' ? adSlot(ads, k) : null), midAd = ad('article_mid');
+  const [body1, body2] = midAd ? splitHtml(a.content || '', ads.midAfter) : [a.content, ''];
   // καμπάνια: το άρθρο με τις κρυμμένες λέξεις παίρνει οδηγίες· τα υπόλοιπα μια διαφήμιση στο τέλος
   const isTarget = !!promo && promo.article?.id === a.id && promo.grid.guide.target, adOther = !!promo && promo.article?.id !== a.id && promo.grid.card.article;
   // θέμα «Osaden Wrapped»: διαδραστική ιστορία στη θέση του εξωφύλλου· το κείμενο μένει από κάτω
@@ -62,13 +68,17 @@ export default async function ArticlePage({ params, searchParams }) {
           {site.ui !== 'classic' && <ArticleTools url={url} />}
           <div className={site.ui !== 'classic' ? 'art-col' : undefined}>
           {isTarget && <PromoTarget p={promo} where="top" />}
-          <div id="article-body" className="prose big" dangerouslySetInnerHTML={{ __html: a.content }} />
+          <AdSlot ad={ad('article_top')} />
+          {body2
+            ? <div id="article-body"><div className="prose big" dangerouslySetInnerHTML={{ __html: body1 }} /><AdSlot ad={midAd} className="adbox-in" /><div className="prose big prose-cont" dangerouslySetInnerHTML={{ __html: body2 }} /></div>
+            : <div id="article-body" className="prose big" dangerouslySetInnerHTML={{ __html: body1 }} />}
           {(a.videos || []).map((v, i) => { const e = toEmbed(v); return e ? <figure key={i} className="art-fig">{e.kind === 'video' ? <video className="hs-media" src={e.src} controls playsInline preload="metadata" /> : <div className="embed"><iframe src={e.src} title={`Βίντεο ${i + 1}`} allow="fullscreen; picture-in-picture" allowFullScreen loading="lazy" /></div>}</figure> : null; })}
           {a.gallery?.length > 0 && <div className="gal art-gal">{a.gallery.map((g, i) => <Pic key={i} src={g} alt={`Εικόνα ${i + 1} του άρθρου`} ratio="4/3" sizes="(max-width:800px) 50vw, 33vw" />)}</div>}
           {a.links?.length > 0 && <aside className="linkbox"><h2>Σύνδεσμοι</h2><ul>{a.links.map((l, i) => <li key={i}><a href={safeUrl(l.url)} target="_blank" rel="noopener noreferrer">{l.label || l.url} ↗</a></li>)}</ul></aside>}
           {a.tags?.length > 0 && <p className="tags">{a.tags.map((t) => <Link key={t} className="chip" href={`/articles?tag=${encodeURIComponent(t)}`}>#{t}</Link>)}</p>}
           {isTarget && <PromoTarget p={promo} where="bottom" />}
           {adOther && <PromoBanner p={promo} variant="article" />}
+          <AdSlot ad={ad('article_end')} />
           <ShareButtons url={url} title={a.title} />
           {a.status === 'published' && <ArticleSocial id={a.id} slug={a.slug} />}
           {a.author_name && a.author_bio && <aside className="authorbox"><strong>{a.author_name}</strong><p>{a.author_bio}</p></aside>}

@@ -390,3 +390,4 @@ body:has(.ui-v2){background:#F6F2E9;background-image:none;color:#17201C}
 .ui-v2 .feat-card:not(.feat-big){align-self:start}
 @media (max-width:900px){.hero-peek .speech{display:none}}
 @media (min-width:821px){.ui-v2 .feat{grid-template-rows:auto auto 1fr}.ui-v2 .feat-big{grid-row:1 / span 3}}
+.ui-v2 .prose.prose-cont>p:first-of-type::first-letter{font:inherit;float:none;padding:0;color:inherit}

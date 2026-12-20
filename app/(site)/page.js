@@ -6,10 +6,13 @@ import { getPage, getSiteData, getSite } from '@/lib/data';
 import { SITE_URL } from '@/lib/util';
 import { PromoBanner } from '@/components/giveaway/Promo';
 import { getPromo } from '@/lib/giveawayPromo';
+import AdSlot from '@/components/ads/AdSlot';
+import { getAds } from '@/lib/adsServer';
+import { adSlot } from '@/lib/ads.mjs';
 
 export async function generateMetadata() { const s = await getSite(); return { title: { absolute: `${s.name} – ${s.tagline}` }, alternates: { canonical: '/' } }; }
 export default async function Home() {
-  const [sections, data, site, promo] = await Promise.all([getPage('home'), getSiteData(), getSite(), getPromo()]);
+  const [sections, data, site, promo, ads] = await Promise.all([getPage('home'), getSiteData(), getSite(), getPromo(), getAds()]);
   if (!sections) notFound();
   // το 3D παιχνίδι μπαίνει αμέσως κάτω από την πρώτη ενότητα (συνήθως το hero) για να το βλέπουν όλοι
   const [first, ...rest] = sections;
@@ -24,6 +27,7 @@ export default async function Home() {
   return (<>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
     <Sections sections={first ? [first] : []} data={data} site={site} leadId={leadId} />
+    <AdSlot ad={adSlot(ads, 'home')} className="wrap" />
     {promo && promo.grid.card.home && <div className="wrap"><PromoBanner p={promo} variant="home" /></div>}
     <div className="wrap"><Game3D /></div>
     <CommunityStrip />

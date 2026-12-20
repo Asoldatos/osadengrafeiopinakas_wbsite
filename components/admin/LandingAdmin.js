@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, toast } from '@/lib/clientUpload';
+import { api, toast, uploadAudio, isAudioFile } from '@/lib/clientUpload';
 import { LANDING_SECTIONS } from '@/lib/landing.mjs';
 
 /** Πίνακας: σελίδα υποδοχής διαφημίσεων (/welcome) — κείμενα, ενότητες, σύνδεσμος για Google Ads και στατιστικά. */
 export default function LandingAdmin() {
+  const [up, setUp] = useState(-1);
   const [d, setD] = useState(null), [s, setS] = useState(null), [dirty, setDirty] = useState(false), [src, setSrc] = useState('google');
   const load = () => api('/api/admin/landing').then((r) => { setD(r); setS(r.settings); setDirty(false); }).catch((e) => toast(e.message, 'oops'));
   useEffect(() => { load(); }, []);
@@ -21,6 +22,15 @@ export default function LandingAdmin() {
   const days = d?.days || [], max = Math.max(1, ...days.map((x) => x.visits));
   const sum = (k) => days.reduce((a, x) => a + (x[k] || 0), 0), V = sum('visits');
   const pct = (a) => (V ? `${Math.round((a / V) * 100)}%` : '–');
+  const M = s.music || {}, setM = (patch) => set({ music: { ...M, ...patch } });
+  const pick = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    if (!isAudioFile(f)) return toast('Διάλεξε αρχείο ήχου (MP3, M4A, OGG, WAV…).', 'oops');
+    setUp(0);
+    try { const url = await uploadAudio(f, { onProgress: (k) => setUp(k) }); setM({ url, on: true, title: M.title || f.name.replace(/\.[^.]+$/, '').slice(0, 80) }); toast('Η μουσική ανέβηκε. Πάτα Αποθήκευση.'); }
+    catch (x) { toast(x.message, 'oops'); }
+    setUp(-1);
+  };
   const item = (key, i, patch) => set({ [key]: s[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
     <div className="lpa">
@@ -56,6 +66,24 @@ export default function LandingAdmin() {
         <div className="lpa-2">{F({ k: 'cta', l: 'Κύριο κουμπί', max: 40 })}{F({ k: 'ctaHref', l: '…πηγαίνει σε (#arthra, /articles, /giveaway…)', max: 300 })}</div>
         <div className="lpa-2">{F({ k: 'cta2', l: 'Δεύτερο κουμπί (κενό = χωρίς)', max: 40 })}{F({ k: 'cta2Href', l: '…πηγαίνει σε', max: 300 })}</div>
         {F({ k: 'mascot', l: 'Τι λέει ο Κιμωλάκης (κενό = χωρίς)', max: 140 })}
+      </section>
+
+
+      <section className="card"><h2>Μουσική</h2>
+        <p className="muted">Παίζει στο παρασκήνιο της σελίδας. Οι browsers δεν αφήνουν ήχο πριν πατήσει κάτι ο επισκέπτης, οπότε ξεκινά με το πρώτο του κλικ ή άγγιγμα (ή από το κουμπί μουσικής κάτω δεξιά). Ακολουθεί το κουμπί ήχου/σίγασης του ιστοτόπου.</p>
+        <label className="lpa-switch"><input type="checkbox" checked={!!M.on} disabled={!M.url} onChange={(e) => setM({ on: e.target.checked })} /><span><b>{M.on ? 'Η μουσική είναι ενεργή' : 'Χωρίς μουσική'}</b><small>{M.url ? 'Μπορείς να την κλείσεις χωρίς να σβήσεις το αρχείο.' : 'Ανέβασε πρώτα ένα κομμάτι.'}</small></span></label>
+        <div className="lpa-url">
+          <label className="btn btn-ghost sm lpa-up">{up >= 0 ? `Ανέβασμα… ${Math.round(up * 100)}%` : M.url ? 'Αλλαγή κομματιού' : 'Ανέβασε μουσική'}<input type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.aac,.flac" onChange={pick} disabled={up >= 0} hidden /></label>
+          <div className="fld lpa-grow"><label htmlFor="lp-mu">…ή διεύθυνση αρχείου (https://)</label><input id="lp-mu" value={M.url || ''} onChange={(e) => setM({ url: e.target.value })} placeholder="https://…/music.mp3" /></div>
+          {M.url && <button type="button" className="btn btn-ghost sm" onClick={() => setM({ url: '', on: false })}>Αφαίρεση</button>}
+        </div>
+        {M.url && <audio className="lpa-audio" src={M.url} controls preload="none" />}
+        <div className="lpa-2">
+          <div className="fld"><label htmlFor="lp-mt">Τίτλος που φαίνεται (π.χ. «Wrapped in Brass»)</label><input id="lp-mt" maxLength={80} value={M.title || ''} onChange={(e) => setM({ title: e.target.value })} /></div>
+          <div className="fld"><label htmlFor="lp-mv">Ένταση: {Math.round((M.volume ?? 0.6) * 100)}%</label><input id="lp-mv" type="range" min={0.05} max={1} step={0.05} value={M.volume ?? 0.6} onChange={(e) => setM({ volume: +e.target.value })} /></div>
+          <div className="fld"><label htmlFor="lp-mf">Σταδιακή είσοδος: {((M.fadeInMs ?? 2000) / 1000).toFixed(1)} δευτ.</label><input id="lp-mf" type="range" min={0} max={8000} step={250} value={M.fadeInMs ?? 2000} onChange={(e) => setM({ fadeInMs: +e.target.value })} /></div>
+        </div>
+        <p className="muted">Χρησιμοποίησε μουσική που έχετε δικαίωμα να βάλετε στον ιστότοπο (δική σας ή ελεύθερη χρήσης).</p>
       </section>
 
       <section className="card"><h2>Ενότητες</h2><p className="muted">Διάλεξε τι εμφανίζεται, από πάνω προς τα κάτω.</p>

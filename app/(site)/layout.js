@@ -21,6 +21,16 @@ import { themeAvailability } from '@/lib/themes.mjs';
 import { can } from '@/lib/perms.mjs';
 import PromoLayer from '@/components/giveaway/Promo';
 import { getPromo } from '@/lib/giveawayPromo';
+import AdsScript from '@/components/ads/AdsScript';
+import AdSlot from '@/components/ads/AdSlot';
+import { getAds } from '@/lib/adsServer';
+import { adSlot } from '@/lib/ads.mjs';
+
+/** Επιβεβαίωση ιδιοκτησίας για το AdSense (meta google-adsense-account). */
+export async function generateMetadata() {
+  const A = await getAds();
+  return A.client ? { other: { 'google-adsense-account': A.client } } : {};
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +73,7 @@ export default async function SiteLayout({ children }) {
   const initialActive = !!(theme && remembered && remembered.slug === theme.slug);
   const c = site.colors || {};
   const promo = await getPromo();   // καμπάνια του διαγωνισμού (μπάρα, αναδυόμενο, κουμπί)
+  const ads = await getAds();
   return (
     <ThemeRuntime theme={theme ? { slug: theme.slug, name: theme.name, config: theme.config } : null} available={!!avail || initialActive} initialActive={initialActive}
       intro={!!introTheme && introTheme.slug === theme?.slug} canPreview={canPreview} logoUrl={site.logoUrl} baseColors={[c.paper || '#FBF6EA', c.c1 || '#00C8E0', c.board || '#2C5E4A']}>
@@ -75,7 +86,9 @@ export default async function SiteLayout({ children }) {
       <GamePromo />
       {site.ui !== 'classic' && <Masthead tagline={site.tagline} />}
       <SiteNav name={site.name} logoUrl={site.logoUrl} items={items} student={st ? { nickname: st.nickname, avatar: st.avatar, level: levelFor(st.xp) } : null} />
+      {ads.on && <AdsScript client={ads.client} landing={ads.landing} />}
       <main id="main">{children}</main>
+      <AdSlot ad={adSlot(ads, 'footer')} className="wrap" />
       {st && <ChatFab />}
       {site.ui !== 'classic' && <BackToTop />}
       <Footer site={site} items={items} />
