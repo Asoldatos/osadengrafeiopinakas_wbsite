@@ -3,7 +3,9 @@ import './ui-v2.css';
 import './editor-tools.css';
 import './rooms.css';
 import './giveaway.css';
-import { Comfortaa, Literata, Manrope } from 'next/font/google';
+import './wrapped.css';
+import './landing.css';
+import { Comfortaa, Literata, Manrope, Roboto_Flex } from 'next/font/google';
 import { getSite } from '@/lib/data';
 import { MascotProvider } from '@/components/Mascot';
 import { SITE_URL } from '@/lib/util';
@@ -12,6 +14,8 @@ import { imageOnly } from '@/lib/media';
 const comfortaa = Comfortaa({ subsets: ['greek', 'latin'], variable: '--f-comfortaa', display: 'swap' });
 const literata = Literata({ subsets: ['greek', 'latin'], variable: '--f-literata', display: 'swap' });
 const manrope = Manrope({ subsets: ['greek', 'latin'], variable: '--f-manrope', display: 'swap' });
+// φαρδιά/στενή, πολύ έντονη γραμματοσειρά με ελληνικά: για το Osaden Wrapped (άξονες πλάτους και κλίσης)
+const flex = Roboto_Flex({ subsets: ['greek', 'latin'], variable: '--f-flex', display: 'swap', axes: ['wdth', 'slnt', 'opsz'] });
 
 export async function generateMetadata() {
   const s = await getSite();
@@ -35,7 +39,7 @@ export default async function RootLayout({ children }) {
   const fh = ['comfortaa', 'literata', 'manrope'].includes(s.fonts?.heading) ? s.fonts.heading : 'comfortaa';
   const fb = ['comfortaa', 'literata', 'manrope'].includes(s.fonts?.body) ? s.fonts.body : 'literata';
   return (
-    <html lang="el" className={`${comfortaa.variable} ${literata.variable} ${manrope.variable}`}>
+    <html lang="el" className={`${comfortaa.variable} ${literata.variable} ${manrope.variable} ${flex.variable}`}>
       <head><style dangerouslySetInnerHTML={{ __html: `:root{${vars};--font-head:var(--f-${fh});--font-body:var(--f-${fb})}` }} /></head>
       <body>
         <MascotProvider enabled={s.mascot?.enabled !== false} messages={s.mascot?.messages || {}}>{children}</MascotProvider>

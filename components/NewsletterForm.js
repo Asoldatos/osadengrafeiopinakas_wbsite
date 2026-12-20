@@ -7,12 +7,12 @@ import JunkHint from './JunkHint';
 import { api } from '@/lib/clientUpload';
 
 /** Φόρμα εγγραφής στο ενημερωτικό δελτίο (διπλή επιβεβαίωση με email). Χρησιμοποιείται στο υποσέλιδο, σε ενότητες, στη σελίδα /newsletter και στη σελίδα συντήρησης. */
-export default function NewsletterForm({ title, text, button = 'Εγγραφή', placeholder = 'το email σου', thanks, compact = false, dark = false, id, onPrivacy, onHelp }) {
+export default function NewsletterForm({ title, text, button = 'Εγγραφή', placeholder = 'το email σου', thanks, compact = false, dark = false, id, onPrivacy, onHelp, onDone }) {
   const uid = useId(), [email, setEmail] = useState(''), [hp, setHp] = useState(''), [cf, setCf] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [already, setAlready] = useState('');
   const t0 = useRef(Date.now()), siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await api('/api/newsletter/subscribe', { method: 'POST', body: { email, website: hp, cf, t: Date.now() - t0.current } }); setDone(true); } catch (x) { if (x.data?.already) setAlready(x.message); else setErr(x.message); }
+    try { await api('/api/newsletter/subscribe', { method: 'POST', body: { email, website: hp, cf, t: Date.now() - t0.current } }); setDone(true); try { onDone?.(); } catch {} } catch (x) { if (x.data?.already) setAlready(x.message); else setErr(x.message); }
     setBusy(false);
   };
   const cls = `nl${dark ? ' on-dark' : ''}${compact ? ' compact' : ''}`;

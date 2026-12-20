@@ -13,7 +13,7 @@ const NAV = [
   ['/editor-panel/writers', 'Συντακτική ομάδα', '👩‍🎓', 'writers'], ['/editor-panel/categories', 'Κατηγορίες', '🏷️', 'content'], ['/editor-panel/media', 'Πολυμέσα', '🖼️', 'uploads'],
   ['/editor-panel/adventures', 'Περιπέτειες Κιμωλάκη', '🗺️', 'content'], ['/editor-panel/quiz', 'Ερωτήσεις κουίζ', '🧠', 'content'], ['/editor-panel/words', 'Λέξεις Κρεμάλας', '🔤', 'content'], ['/editor-panel/tutorials', 'Οδηγοί βοήθειας', '📘', 'content'],
   ['/editor-panel/videos', 'Βιντεοθήκη', '🎬', 'content'], ['/editor-panel/students', 'Λογαριασμοί μαθητών', '🧑‍🎓', 'students'], ['/editor-panel/tickets', 'Αιτήματα επικοινωνίας', '✉️', 'community'], ['/editor-panel/giveaways', 'Giveaways', '🎁', 'community'], ['/editor-panel/community', 'Κοινότητα', '🤝', 'community'], ['/editor-panel/chat', 'Chat', '💬', 'community'], ['/editor-panel/rooms', 'Αίθουσες', '🎥', 'community'], ['/editor-panel/newsletter', 'Ενημερωτικό δελτίο', '💌', 'newsletter'], ['/editor-panel/subscribers', 'Συνδρομητές', '📬', 'newsletter'],
-  ['/editor-panel/themes', 'Εποχιακά θέματα 🎄', '❄️', 'themes'], ['/editor-panel/builder', 'Σχεδιαστής ιστοτόπου', '🎨', 'appearance'], ['/editor-panel/settings', 'Ρυθμίσεις ιστοτόπου', '⚙️', 'settings'],
+  ['/editor-panel/themes', 'Εποχιακά θέματα 🎄', '❄️', 'themes'], ['/editor-panel/builder', 'Σχεδιαστής ιστοτόπου', '🎨', 'appearance'], ['/editor-panel/landing', 'Σελίδα διαφημίσεων', '📣', 'settings'], ['/editor-panel/settings', 'Ρυθμίσεις ιστοτόπου', '⚙️', 'settings'],
   ['/editor-panel/admins', 'Διαχειριστές', '🛡️', 'admins'], ['/editor-panel/security', 'Ο λογαριασμός μου', '🔐'],
 ];
 export default function AdminShell({ user, children, tip }) {

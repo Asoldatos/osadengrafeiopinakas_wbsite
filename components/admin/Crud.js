@@ -76,11 +76,11 @@ export default function Crud({ resource, noun, fields, columns, defaults = {}, s
               <button type="button" className="icon-btn" onClick={close} aria-label="Κλείσιμο">✕</button></div>
             {studio ? (
               <div className="studio-b">
-                <div className="studio-main">{fields.filter((f) => f.main).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
-                <aside className="studio-side">{fields.filter((f) => !f.main && f.t !== 'static').map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}
+                <div className="studio-main">{fields.filter((f) => f.main && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
+                <aside className="studio-side">{fields.filter((f) => !f.main && f.t !== 'static' && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}
                   {edit.id && <button type="button" className="btn btn-danger sm studio-del" onClick={() => del(edit)}>Διαγραφή άρθρου</button>}</aside>
               </div>) : <>
-            <div className="drawer-b">{fields.map((f) => f.t === 'static' ? null : <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
+            <div className="drawer-b">{fields.map((f) => f.t === 'static' || (f.when && !f.when(edit)) ? null : <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
             <div className="drawer-f">
               {edit.id && <button type="button" className="btn btn-danger sm" onClick={() => del(edit)}>Διαγραφή</button>}
               <span className="grow" /><button type="button" className="btn btn-ghost sm" onClick={close}>Κλείσιμο</button>

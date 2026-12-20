@@ -11,6 +11,8 @@ import ArticleTools from '@/components/ArticleTools';
 import { imageOnly } from '@/lib/media';
 import { fmtDate, toEmbed, safeUrl, SITE_URL } from '@/lib/util';
 import { PromoBanner, PromoTarget } from '@/components/giveaway/Promo';
+import WrappedPlayer from '@/components/wrapped/WrappedPlayer';
+import { cleanStory } from '@/lib/wrapped.mjs';
 import { getPromo } from '@/lib/giveawayPromo';
 
 async function load(params, sp) {
@@ -33,6 +35,8 @@ export default async function ArticlePage({ params, searchParams }) {
   const [rel, adj, site, promo] = await Promise.all([getRelated(a), getAdjacent(a), getSite(), getPromo()]);
   // καμπάνια: το άρθρο με τις κρυμμένες λέξεις παίρνει οδηγίες· τα υπόλοιπα μια διαφήμιση στο τέλος
   const isTarget = !!promo && promo.article?.id === a.id && promo.grid.guide.target, adOther = !!promo && promo.article?.id !== a.id && promo.grid.card.article;
+  // θέμα «Osaden Wrapped»: διαδραστική ιστορία στη θέση του εξωφύλλου· το κείμενο μένει από κάτω
+  const story = a.theme === 'wrapped' ? cleanStory(a.story) : null, isW = !!story?.scenes.length;
   const words = a.content.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
   const mins = Math.max(1, Math.round(words / 200));
   const url = `${SITE_URL}/articles/${a.slug}`;
@@ -52,7 +56,8 @@ export default async function ArticlePage({ params, searchParams }) {
             <div><strong>{a.author_name || 'Η σύνταξη'}</strong>{a.author_role && <span className="role"> · {a.author_role}</span>}<br /><span className="meta"><time dateTime={a.date}>{fmtDate(a.date)}</time> · {mins} λεπτά ανάγνωσης</span>{a.status === 'published' && <a href="#comments" className="art-stats"><span><Icon name="eye" size={15} /> {a.view_count || 0}</span><span><Icon name="heart" size={15} /> {a.like_count || 0}</span><span><Icon name="comment" size={15} /> {a.comment_count || 0} {a.comment_count === 1 ? 'σχόλιο' : 'σχόλια'}</span></a>}</div>
           </div>
         </header>
-        {a.cover_url && <div className="wrap art-cover"><Pic src={a.cover_url} alt="" ratio="16/8" priority sizes="1100px" className="framed" /></div>}
+        {isW ? <div className="wrap art-cover"><WrappedPlayer story={story} title={a.title} shareUrl={url} /></div>
+          : a.cover_url && <div className="wrap art-cover"><Pic src={a.cover_url} alt="" ratio="16/8" priority sizes="1100px" className="framed" /></div>}
         <div className={site.ui !== 'classic' ? 'art-grid' : 'wrap narrow'}>
           {site.ui !== 'classic' && <ArticleTools url={url} />}
           <div className={site.ui !== 'classic' ? 'art-col' : undefined}>

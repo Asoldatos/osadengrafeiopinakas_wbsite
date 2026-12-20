@@ -176,3 +176,22 @@
 .tuted-grid.is-live .tuted-prev{position:static!important;max-width:820px;margin:0 auto}
 .tuted-grid.is-live .tuted-frame{max-height:none!important;overflow:visible!important;background:#fff;border:1px solid #E6E0D2;border-radius:14px;padding:clamp(18px,4vw,44px);box-shadow:0 20px 40px -26px rgba(23,32,28,.3)}
 .tuted-grid.is-live .tut-compact{font-size:1.05rem}
+
+/* ---- πίνακας: σελίδα διαφημίσεων ---- */
+.lpa{display:flex;flex-direction:column;gap:16px;padding-bottom:70px}
+.lpa-top .lpa-url{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end;margin-top:12px}
+.lpa-url .fld{margin:0}.lpa-grow{flex:1;min-width:240px}.lpa-grow input{width:100%;font-family:ui-monospace,monospace;font-size:.85rem}
+.lpa-switch{display:flex;gap:12px;align-items:center;cursor:pointer}.lpa-switch input{width:22px;height:22px}.lpa-switch span{display:flex;flex-direction:column}.lpa-switch small{color:#6b6556}
+.lpa-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
+.lpa-kpis div{background:#F6F3EC;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column}.lpa-kpis b{font-size:1.7rem;line-height:1.1}.lpa-kpis span{font-size:.85rem;color:#6b6556}
+.lpa-chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding:8px;background:#F6F3EC;border-radius:12px}
+.lpa-chart span{flex:1;height:100%;display:flex;align-items:flex-end}.lpa-chart i{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:#2C5E4A}
+.lpa-chart span:hover i{background:#FFC21F}
+.lpa-src{margin-top:12px}
+.lpa-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.lpa-secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 14px;margin-bottom:12px}
+.lpa-faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto;gap:10px;align-items:end;padding:8px;border-radius:12px;background:#F6F3EC;margin-bottom:8px}
+.lpa-faq .fld{margin:0}
+@media(max-width:700px){.lpa-faq{grid-template-columns:1fr}}
+.lpa-save{position:sticky;bottom:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:10px 14px;border-radius:14px;background:#fff;border:2px solid #E2DCCD;box-shadow:0 10px 30px -14px rgba(0,0,0,.35)}
+.lpa-save span{margin-right:auto;font-weight:700;color:#6b6556}.lpa-save.on{border-color:#FFC21F;background:#FFF8DD}.lpa-save.on span{color:#7a5a00}

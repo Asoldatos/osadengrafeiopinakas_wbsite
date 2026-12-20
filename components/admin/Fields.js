@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import TutorialEditor from './TutorialEditor';
+import WrappedEditor from './WrappedEditor';
 import ImageEditor, { editableImage } from './ImageEditor';
 import RichEditor from './RichEditor';
 import { api, toast, uploadImage, uploadPdf, uploadVideo, isVideoFile } from '@/lib/clientUpload';
@@ -151,6 +152,7 @@ export function Field({ f, value, onChange, options = [], form }) {
       {(f.opts || []).map((e) => <button key={e} type="button" role="radio" aria-checked={v === e} className={`emo${v === e ? ' on' : ''}`} onClick={() => onChange(e)}>{e}</button>)}
       <input id={id} className="emo-own" value={v} maxLength={8} onChange={(e) => onChange(e.target.value)} aria-label="Ή γράψε δικό σου emoji" placeholder="άλλο" /></div></div>);
     case 'tutorial': return <TutorialEditor f={f} value={value} onChange={onChange} form={form} />;
+    case 'wrapped': return <WrappedEditor value={value} onChange={onChange} form={form} />;
     default: return <div className="fld">{L}<input id={id} type="text" value={v} onChange={(e) => onChange(e.target.value)} placeholder={f.ph || ''} /></div>;
   }
 }
