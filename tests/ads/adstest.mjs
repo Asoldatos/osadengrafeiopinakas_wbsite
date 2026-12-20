@@ -23,6 +23,11 @@ ok(splitHtml('<p>a</p><p>b</p>', 4)[1] === '', 'μικρό άρθρο: όχι δ
 const d = cleanAds({});
 ok(d.client === 'ca-pub-7899194454877427' && d.verify && !d.on, 'προεπιλογή: κωδικός osaden, επαλήθευση ναι, διαφημίσεις κλειστές');
 ok(cleanAds({ client: '' }).client === '' && !cleanAds({ client: '' }).verify, 'αν ο Superadmin σβήσει τον κωδικό, δεν φορτώνεται τίποτα');
+const { withAdsPrivacy, privacySections } = await import(new URL('../../lib/privacyAds.mjs', import.meta.url));
+const ph = '<h2>Cookies</h2><p>Χρησιμοποιούμε μόνο ένα απαραίτητο cookie συνεδρίας, για να παραμένεις συνδεδεμένος. Δεν χρησιμοποιούμε cookies διαφημίσεων ή παρακολούθησης.</p><h2>Υπηρεσίες τρίτων</h2><p>Email και φιλοξενία.</p>';
+const pw = withAdsPrivacy(ph);
+ok(!pw.includes('Δεν χρησιμοποιούμε cookies διαφημίσεων') && pw.includes('Google AdSense') && pw.includes('δεν είναι εξατομικευμένες'), 'απόρρητο: η λάθος φράση φεύγει, μπαίνει η ενημέρωση για τις διαφημίσεις');
+ok(withAdsPrivacy(pw) === pw && privacySections([{ type: 'custom', props: { html: '<p>Έχουμε AdSense.</p>' } }])[0].props.html === '<p>Έχουμε AdSense.</p>', 'απόρρητο: δεν αλλάζει αν ήδη αναφέρει AdSense');
 console.log('Δικαιώματα');
 const H = { 'content-type': 'application/json', origin: B };
 let r = await fetch(B + '/api/admin/ads');
