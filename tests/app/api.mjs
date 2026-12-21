@@ -56,6 +56,9 @@ ok(j.items.some((w) => w.name === 'Μαρία Τεστ'), 'ομάδα');
 ok(j.items.some((c) => c.slug === 'sxoleio' && c.count >= 1), 'κατηγορίες');
 ({ r, j } = await get(V + '/pages/privacy'));
 ok(r.status === 200 && j.blocks.length > 3 && j.title, 'σελίδα «Απόρρητο» σε μπλοκ');
+({ r, j } = await get(V + '/pages/home'));
+ok(r.status === 200 && Array.isArray(j.sections) && j.sections.length > 0 && j.sections.every((x) => x.type && x.props && x.style), 'αρχική του Σχεδιαστή σε ενότητες', j?.sections?.map((x) => x.type));
+ok(!JSON.stringify(j.sections).match(/"(image|bgImage|bg_image)":"\/(?!\/)/), 'ενότητες: καμία σχετική διεύθυνση εικόνας');
 ({ r } = await get(V + '/pages/..%2Fetc'));
 ok(r.status === 404, 'κακή σελίδα → 404');
 
