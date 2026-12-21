@@ -90,4 +90,54 @@ if (process.env.ADMIN_COOKIE) {
   r = await fetch(B + '/api/admin/articles', { headers: { cookie: 'sid=wrongtoken' } });
   ok(r.status === 401, 'λάθος cookie → 401');
 }
+
+console.log('Νέα: παιχνίδια, περιπέτειες, βοήθεια, ενημερώσεις, θέμα, App Links');
+({ r, j } = await get(V + '/play'));
+ok(r.status === 200 && j.games.some((g) => g.key === 'quiz' && g.needs_account) && j.games.some((g) => g.key === 'memory' && !g.needs_account) && j.me === null && r.headers.get('cache-control') === 'no-store', 'play: παιχνίδια ανώνυμα, χωρίς cache', j?.games);
+const locked = j.adventures.find((a) => a.unlock_level > 0), free = j.adventures.find((a) => a.unlock_level === 0);
+ok(locked?.locked === true && free?.locked === false && j.badges.length > 0 && j.avatars.includes('happy'), 'play: κλείδωμα περιπετειών');
+({ r, j } = await get(V + '/adventures/' + free.slug));
+ok(r.status === 200 && Array.isArray(j.scenes) && j.scenes.length > 0 && j.signed_in === false, 'ξεκλείδωτη περιπέτεια: σκηνές', j && Object.keys(j));
+({ r, j } = await get(V + '/adventures/' + locked.slug));
+ok(r.status === 401 && j.code === 'login_required' && !('scenes' in j), 'κλειδωμένη, ανώνυμος → 401 χωρίς σκηνές', j);
+if (process.env.STUDENT_COOKIE) {
+  ({ r, j } = await get(V + '/adventures/' + locked.slug, { cookie: process.env.STUDENT_COOKIE }));
+  ok(r.status === 403 && j.code === 'locked' && !('scenes' in j), 'κλειδωμένη, μαθητής χαμηλού επιπέδου → 403', j);
+  ({ j } = await get(V + '/play', { cookie: process.env.STUDENT_COOKIE }));
+  ok(j.me?.nickname === 'Μαθητής' && typeof j.me.level === 'number', 'play: με cookie μαθητή έρχεται το επίπεδο');
+}
+({ r, j } = await get(V + '/help'));
+ok(r.status === 200 && j.items.length >= 1 && j.items[0].slug, 'βοήθεια: λίστα');
+({ r, j } = await get(V + '/help/' + j.items[0].slug));
+ok(r.status === 200 && j.blocks.length > 0 && j.blocks.some((b) => b.t === 'step' && b.number === 1 && Array.isArray(b.blocks)), 'βοήθεια: οδηγός με βήματα', j?.blocks?.map((b) => b.t));
+({ r } = await get(V + '/help/../../etc'));
+ok(r.status === 404, 'βοήθεια: κακό slug → 404');
+({ r, j } = await get(V + '/updates?since=2020-01-01T00:00:00Z'));
+ok(r.status === 200 && j.now && Array.isArray(j.articles) && new Date(j.since) > new Date('2025-01-01'), 'ενημερώσεις: έως 14 ημέρες πίσω', { since: j?.since });
+({ j } = await get(V + '/updates?since=' + encodeURIComponent(new Date(Date.now() + 864e5).toISOString())));
+ok(j.articles.length === 0, 'ενημερώσεις: τίποτα από το μέλλον');
+({ j } = await get(V + '/updates?since=garbage'));
+ok(Array.isArray(j.articles), 'ενημερώσεις: κακή ημερομηνία δεν σπάει');
+if (process.env.PGLOCAL) {
+  const pg = (await import('pg')).default; const db = new pg.Pool({ connectionString: process.env.PGLOCAL });
+  const prevMode = (await db.query("select mode from themes where slug='christmas'")).rows[0]?.mode;
+  const prevApp = (await db.query("select value from settings where key='app'")).rows[0]?.value;
+  try {
+    await db.query("update themes set mode='on' where slug='christmas'");
+    ({ j } = await get(V + '/config'));
+    ok(j.theme?.slug === 'christmas' && j.theme.colors?.paper && j.theme.mascot.costume === 'santa' && (!j.theme.audio.music || j.theme.audio.music.url.startsWith('http')), 'config: εποχιακό θέμα', j?.theme && Object.keys(j.theme));
+    await db.query("update themes set mode='off' where slug='christmas'");
+    ({ j } = await get(V + '/config'));
+    ok(j.theme === null, 'config: χωρίς θέμα όταν είναι κλειστό');
+    await db.query("insert into settings(key,value) values('app',$1::jsonb) on conflict(key) do update set value=excluded.value", [JSON.stringify({ android: [{ package: 'gr.osaden.app', sha256: ['AB:'.repeat(31) + 'CD', 'bad'] }, { package: 'bad pkg', sha256: ['AB:'.repeat(31) + 'CD'] }], min_version: { reader: 3 } })]);
+    r = await fetch(B + '/.well-known/assetlinks.json'); j = await r.json();
+    ok(r.status === 200 && j.length === 1 && j[0].target.package_name === 'gr.osaden.app' && j[0].target.sha256_cert_fingerprints.length === 1, 'assetlinks: μόνο έγκυρα πακέτα/αποτυπώματα', j);
+    ({ j } = await get(V + '/config'));
+    ok(j.app.min_version.reader === 3, 'config: ελάχιστη έκδοση από τις ρυθμίσεις');
+  } finally {
+    await db.query("update themes set mode=$1 where slug='christmas'", [prevMode || 'auto']);
+    if (prevApp) await db.query("update settings set value=$1::jsonb where key='app'", [JSON.stringify(prevApp)]); else await db.query("delete from settings where key='app'");
+    await db.end();
+  }
+}
 console.log(`\n${pass} πέρασαν, ${fail} απέτυχαν`); process.exit(fail ? 1 : 0);
