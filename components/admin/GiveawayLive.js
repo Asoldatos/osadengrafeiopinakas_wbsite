@@ -68,7 +68,7 @@ export default function GiveawayLive() {
         <label className="gwl-test"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} /> Δοκιμή (πρόβα: δείχνει «Δοκιμή Δ.» και ΔΕΝ ανακοινώνει τίποτα στο site)</label>
         <button type="button" className="btn btn-ghost sm" disabled={busy} onClick={() => op('reset')}>Επαναφορά σε αναμονή</button>
       </div>
-      <p className="gwl-note muted">Στην αποκάλυψη το όνομα (μικρό + αρχικό επωνύμου) εμφανίζεται στο live και στην κάρτα του διαγωνισμού στο site. Email και τηλέφωνα δεν εμφανίζονται ποτέ εδώ, οπότε η οθόνη αυτή μπορεί να φανεί στο live.</p>
+      <p className="gwl-note muted"><a href="/editor-panel/live">Χειριστήριο live (σκηνές, Κιμωλάκης, άρθρα, λέξεις) για κινητό</a>. Στην αποκάλυψη το όνομα (μικρό + αρχικό επωνύμου) εμφανίζεται στο live και στην κάρτα του διαγωνισμού στο site. Email και τηλέφωνα δεν εμφανίζονται ποτέ εδώ, οπότε η οθόνη αυτή μπορεί να φανεί στο live.</p>
     </div>
   );
 }
