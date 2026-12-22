@@ -10,6 +10,7 @@ import { sendMail, mailConfigured, baseUrl } from '@/lib/mail.mjs';
 import { giveawayWinnerEmail } from '@/lib/emails.mjs';
 import { cleanGiveaway, cleanCampaign, EMAIL_RE, checkAnswers } from '@/lib/giveaway.mjs';
 import { publicGiveaway } from '@/lib/giveaways';
+import { shortName, publicLive } from '@/lib/giveawayLive.mjs';
 export const dynamic = 'force-dynamic';
 
 const one = async (id) => { const r = await q('select * from giveaways where id=$1', [id]); if (!r[0]) throw json({ error: 'Δεν βρέθηκε.' }, 404); return r[0]; };
@@ -34,6 +35,8 @@ export const PUT = route(async (req, { params }, user) => {
   const old = await one(+params.id); const g = cleanGiveaway(await body(req));
   // η καμπάνια αλλάζει ΜΟΝΟ από την ενέργεια «campaign»: εδώ κρατιέται όπως είναι αποθηκευμένη
   if (old.config?.campaign) g.config.campaign = old.config.campaign;
+  // η ζωντανή ανακοίνωση αλλάζει ΜΟΝΟ από την ενέργεια «live»
+  if (old.config?.live) g.config.live = old.config.live;
   await q(`update giveaways set title=$2,subtitle=$3,body=$4,style=$5,accent=$6,cover=$7,prize=$8,value=$9,status=$10,ends_at=$11,config=$12,updated_at=now() where id=$1`,
     [+params.id, g.title, g.subtitle, g.body, g.style, g.accent, g.cover, g.prize, g.value, g.status, g.ends_at, JSON.stringify(g.config)]);
   // οι σωστές λέξεις μπορεί να άλλαξαν: ξαναελέγχονται όλες οι συμμετοχές
@@ -148,6 +151,31 @@ export const POST = route(async (req, { params }, user) => {
       const cl = (await claims(g.id))[0]; if (!cl) return json({ error: 'Δεν έχει οριστεί νικητής.' }, 400);
       await q('update giveaway_claims set status=$2, staff_note=$3, updated_at=now() where id=$1', [cl.id, b.status, cleanText(b.note ?? cl.staff_note, 500)]);
       await logActivity(user, 'Δώρο giveaway', `${g.title}: ${b.status}`); return json(await detail(g.id));
+    }
+    case 'live': {   // ζωντανή ανακοίνωση νικητή στο live (overlay OBS): status | drumroll | reveal | reset | test
+      const op = String(b.op || 'status');
+      const l = g.config?.live || {};
+      // ο νικητής βγαίνει ΑΠΟ ΤΗ ΒΑΣΗ, όχι από ό,τι πληκτρολογήσει κανείς: ο ορισμένος νικητής, αλλιώς η πρώτη σωστή συμμετοχή (όπως στους όρους)
+      const cl = (await claims(g.id))[0];
+      const first = cl ? null : (await q(`select id, name from giveaway_entries where giveaway_id=$1 and not test and (verdict='valid' or (verdict='auto' and correct is true)) order by created_at, id limit 1`, [g.id]))[0];
+      const source = cl ? 'claim' : first ? 'first' : null;
+      const display = shortName(cl?.winner_name || first?.name || '');
+      const reply = async () => { const fresh1 = await one(g.id); return json({ live: publicLive(fresh1), raw: fresh1.config?.live || {}, title: g.title, prize: g.prize, candidate: { display, source } }); };
+      if (op === 'status') return reply();
+      let next;
+      const now = new Date().toISOString();
+      if (op === 'reset') next = { state: 'waiting', n: (l.n || 0) + 1, at: now, test: false };
+      else if (op === 'drumroll' || op === 'test_drumroll') next = { ...l, state: 'drumroll', n: (l.n || 0) + 1, at: now, test: op === 'test_drumroll', name: '' };
+      else if (op === 'reveal') {
+        if (!display) return json({ error: 'Δεν υπάρχει ακόμα νικητής: ούτε ορισμένος, ούτε σωστή συμμετοχή.' }, 400);
+        next = { state: 'revealed', n: (l.n || 0) + 1, at: now, revealed_at: now, test: false, name: display, entry_id: cl?.entry_id || first?.id || null };
+      } else if (op === 'test_reveal') {
+        next = { state: 'revealed', n: (l.n || 0) + 1, at: now, revealed_at: now, test: true, name: 'Δοκιμή Δ.' };
+      } else return json({ error: 'Άγνωστη ενέργεια.' }, 400);
+      await q("update giveaways set config = jsonb_set(coalesce(config,'{}'::jsonb), '{live}', $2::jsonb), updated_at=now() where id=$1", [g.id, JSON.stringify(next)]);
+      if (!next.test && op !== 'reset') await logActivity(user, op === 'reveal' ? 'Ανακοίνωση νικητή στο live' : 'Live: ντραμς', `${g.title}${op === 'reveal' ? `: ${display}` : ''}`);
+      if (op === 'reveal' || op === 'reset') fresh();
+      return reply();
     }
     default: return json({ error: 'Άγνωστη ενέργεια.' }, 400);
   }

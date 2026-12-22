@@ -126,6 +126,7 @@ export default function GiveawaysAdmin() {
                 <td><button type="button" className="btn btn-ghost sm" onClick={() => { setW((x) => ({ ...x, entry_id: e.id, winner_name: e.name || '', winner_email: e.email, headline: `Συγχαρητήρια, ${e.name || ''}!` })); setTab('winner'); }}>Νικητής</button></td></tr>; })}</tbody></table>}
           </div>}
 
+          {tab === 'winner' && <div className="card gwa-livecta" style={{ display: 'flex', gap: 14, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 16 }}><div><b>Ανακοίνωση στο live</b><p className="muted" style={{ margin: '4px 0 0' }}>Ντραμς και αποκάλυψη του νικητή από εδώ: εμφανίζεται αμέσως στο overlay του OBS.</p></div><a className="btn btn-primary" href={`/editor-panel/giveaways/live?id=${id}`}>Άνοιγμα οθόνης live</a></div>}
           {tab === 'winner' && <div className="gwa-split">
             <div className="card gwa-form">
               <h3>{claim ? 'Νέος νικητής (αντικαθιστά τον τωρινό)' : 'Ορισμός νικητή'}</h3>

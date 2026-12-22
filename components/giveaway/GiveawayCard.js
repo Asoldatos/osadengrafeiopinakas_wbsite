@@ -35,7 +35,7 @@ export default function GiveawayCard({ g, compact = false }) {
           <p className="gw-kicker">Διαγωνισμός</p>
           <h2 id="gw-t" className="gw-h">{g.title}</h2>
           {g.subtitle && <p className="gw-lede">{g.subtitle}</p>}
-          {g.revealed ? <p className="gw-live"><span className="gw-dot" /><span>Η αποκάλυψη έγινε στο live!</span></p>
+          {g.revealed ? <><p className="gw-live"><span className="gw-dot" /><span>Η αποκάλυψη έγινε στο live!</span></p>{g.winner && <p className="gw-winner"><span>Νικητής</span><b>{g.winner}</b>{g.prize && <small>{g.prize}</small>}</p>}</>
             : <><p className="gw-live"><span className="gw-dot" /><span>Αποκάλυψη δώρου και νικητή: <b>ζωντανά στο YouTube</b>, {when}</span></p><Count to={g.reveal_at} /></>}
           {g.body && <p className="gw-body">{g.body}</p>}
           <ol className="gw-how">
