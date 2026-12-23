@@ -41,6 +41,7 @@ export default function LiveRemote() {
       {tab === 'scenes' && <section className="lr-sec">
         <div className="lr-scenes">{(d?.scenes || []).map((n, i) => <button key={n} type="button" className={`lr-scene ${s.scene === n ? 'on' : ''}`} disabled={busy === 'scene'} onClick={() => send({ scene: n }, 'scene')}><small>{(n.match(/^(\d+) · /) || [])[1] || (n.startsWith('Chat') ? 'Chat' : 'Έκτακτη')}</small>{short(n.replace(/^Chat · /, ''))}</button>)}</div>
         <p className="lr-hint">Η σκηνή αλλάζει στο OBS σε περίπου ένα δευτερόλεπτο.</p>
+        <button type="button" className={`lr-big lr-full ${s.chat !== false ? 'on' : ''}`} style={{ marginTop: 12 }} onClick={() => send({ chat: s.chat === false })}>Live chat στην οθόνη: {s.chat !== false ? 'ναι' : 'όχι'}</button>
         {d?.youtube && <a className="lr-chat" href={`https://www.youtube.com/live_chat?v=${d.youtube}&is_popout=1`} target="_blank" rel="noopener noreferrer">Άνοιγμα του chat του YouTube</a>}
       </section>}
 
