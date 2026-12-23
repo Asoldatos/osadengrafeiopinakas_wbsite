@@ -12,7 +12,7 @@ const short = (s) => s.replace(/^\d+ · /, '');
  * Χειριστήριο live για το κινητό: ό,τι πατηθεί εδώ το εκτελεί το OBS του υπολογιστή
  * (το dock «ΟΔΓΠ» διαβάζει την κατάσταση από το site κάθε ~0,7″).
  */
-export default function LiveRemote() {
+export default function LiveRemote({ scriptHref = '/obs/script' }) {
   const [d, setD] = useState(null), [busy, setBusy] = useState(''), [say, setSay] = useState(''), [topic, setTopic] = useState(''), [tab, setTab] = useState('scenes');
   const skew = useRef(0);
   const load = useCallback(() => api('/api/admin/live/control').then((r) => { skew.current = Date.now() - new Date(r.now).getTime(); setD(r); }).catch(() => {}), []);
@@ -33,6 +33,7 @@ export default function LiveRemote() {
       <header className="lr-top">
         <a href="/editor-panel" className="lr-back" aria-label="Πίσω στη διαχείριση">‹</a>
         <b>ΟΔΓΠ Live</b>
+        <a href={scriptHref} className="lr-script">Σενάριο</a>
         <span className={`lr-pc ${pcOk ? 'ok' : ''}`}><i />{pcOk ? 'Ο υπολογιστής ακούει' : 'Ο υπολογιστής δεν ακούει'}</span>
       </header>
       {!pcOk && d && <p className="lr-warn">Άνοιξε το OBS στον υπολογιστή με το dock «ΟΔΓΠ». Μόλις συνδεθεί, εδώ γίνεται πράσινο.</p>}

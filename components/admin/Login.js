@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { MascotSay } from '../Mascot';
 import { api } from '@/lib/clientUpload';
 
-export default function Login({ name }) {
+export default function Login({ name, next }) {
   const r = useRouter(); const [step, setStep] = useState('creds'), [email, setEmail] = useState(''), [pw, setPw] = useState(''), [code, setCode] = useState(''), [rec, setRec] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [must, setMust] = useState(false);
-  const done = (m = must) => { r.replace(m ? '/editor-panel/change-password' : '/editor-panel'); r.refresh(); };
+  const done = (m = must) => { r.replace(m ? '/editor-panel/change-password' : (next || '/editor-panel')); r.refresh(); };
   const creds = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { const j = await api('/api/auth/login', { method: 'POST', body: { email, password: pw } }); setMust(!!j.mustChange); j.need2fa ? setStep('code') : done(!!j.mustChange); } catch (x) { setErr(x.message); } setBusy(false); };
   const second = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api('/api/auth/2fa', { method: 'POST', body: rec ? { recovery: code } : { code } }); done(); } catch (x) { setErr(x.message); } setBusy(false); };
   return (
