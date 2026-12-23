@@ -3,6 +3,8 @@ import { q, logActivity } from '@/lib/db';
 import { route, json } from '@/lib/guard';
 import { cleanSvg } from '@/lib/sanitize';
 import { slugify } from '@/lib/util';
+import { revalidatePath } from 'next/cache';
+import { rewriteUrlEverywhere } from '@/lib/mediaRewrite';
 
 const MAX = 4 * 1024 * 1024; // όριο σώματος αιτήματος των Vercel Functions ≈ 4,5 MB
 function sniff(b) {
@@ -34,7 +36,11 @@ export const POST = route(async (req, _c, user) => {
     const old = (await q('select url from media where id=$1', [replace]))[0];
     if (!old) return json({ error: 'Δεν βρέθηκε το αρχείο προς αντικατάσταση.' }, 404);
     row = (await q('update media set url=$1,name=$2,mime=$3,size=$4 where id=$5 returning *', [blob.url, `${base}.${ext}`, mime, buf.length, replace]))[0];
-    try { await del(old.url); } catch {}
+    // η νέα εικόνα μπαίνει παντού όπου υπήρχε η παλιά· ΜΟΝΟ αν πετύχει αυτό σβήνεται το παλιό αρχείο
+    let moved = -1;
+    try { moved = await rewriteUrlEverywhere(old.url, blob.url); } catch (e) { console.error('replace rewrite', e.message); }
+    if (moved >= 0) { try { await del(old.url); } catch {} try { revalidatePath('/', 'layout'); } catch {} }
+    row = { ...row, replaced_in: Math.max(0, moved) };
   } else row = (await q('insert into media(url,name,mime,size) values($1,$2,$3,$4) returning *', [blob.url, `${base}.${ext}`, mime, buf.length]))[0];
   await logActivity(user, 'Μεταφόρτωση εικόνας', row.name);
   return json(row, 201);
