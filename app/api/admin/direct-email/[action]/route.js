@@ -79,7 +79,7 @@ export const POST = route(async (req, { params }, user) => {
   const by = Number.isInteger(+uid(user)) ? +uid(user) : null;
   await q("update direct_emails set status='sent', sent_at=now(), sent_by=$2, sent_by_name=$3, error='', updated_at=now() where id=$1", [m.id, by, user.name || user.email || ''])
     .catch(() => q("update direct_emails set status='sent', sent_at=now(), error='', updated_at=now() where id=$1", [m.id]));
-  if (m.track_code) await q('update gift_tracks set step=greatest(step, 4), updated_at=now() where code=$1', [m.track_code]).catch(() => {});
+  if (m.track_code && m.track_advance) await q('update gift_tracks set step=greatest(step, 4), updated_at=now() where code=$1', [m.track_code]).catch(() => {});
   await logActivity(user, 'Αποστολή προσωπικού email', `${m.subject} → ${m.to_email}`).catch(() => {});
   return json({ ok: true });
 });

@@ -16,7 +16,8 @@ const fields = [
   { k: 'cta_label', label: 'Κύριο κουμπί: κείμενο (προαιρετικό)', t: 'text' }, { k: 'cta_url', label: 'Κύριο κουμπί: σύνδεσμος (https://…)', t: 'url' },
   { k: 'buttons', label: 'Επιπλέον κουμπιά (ένα ανά γραμμή: Ετικέτα | https://…)', t: 'linkLines' },
   { k: 'decor_snow', label: 'Χιονονιφάδες στην κεφαλίδα (χριστουγεννιάτικο θέμα)', t: 'bool' }, { k: 'decor_garland', label: 'Γιρλάντα στην κορυφή', t: 'bool' }, { k: 'decor_candy', label: 'Ριγέ διαχωριστικά', t: 'bool' },
-  { k: 'track_code', label: 'Αριθμός παρακολούθησης δώρου (προαιρετικό)', t: 'text', hint: 'Αν τον βάλεις, το email δείχνει τον αριθμό και κουμπί για τη σελίδα παρακολούθησης. Με την αποστολή, η παρακολούθηση γίνεται αυτόματα «Το email στάλθηκε». Οι αριθμοί φτιάχνονται στο «Παρακολούθηση δώρων».' },
+  { k: 'track_code', label: 'Αριθμός παρακολούθησης δώρου (προαιρετικό)', t: 'text', hint: 'Αν τον βάλεις, το email δείχνει τον αριθμό και κουμπί για τη σελίδα παρακολούθησης. Οι αριθμοί φτιάχνονται στο «Παρακολούθηση δώρων».' },
+  { k: 'track_advance', label: 'Αυτό είναι το email με τον κωδικό: με την αποστολή, η παρακολούθηση γίνεται «Το email στάλθηκε»', t: 'bool', when: (f) => !!String(f.track_code || '').trim() },
   { k: 'note', label: 'Σημείωση για τη σύνταξη (δεν στέλνεται)', t: 'area', rows: 2 },
 ];
 const SL = { draft: ['Πρόχειρο', 'draft'], sending: ['Αποστέλλεται', 'draft'], sent: ['Εστάλη', 'published'], failed: ['Απέτυχε', 'failed'] };
@@ -30,7 +31,7 @@ const columns = [
 export default function DirectEmailAdmin({ canSend, myEmail, initialNew }) {
   return (
     <Crud noToggle resource="direct_emails" noun="προσωπικό email" fields={fields} columns={columns} initialNew={initialNew}
-      defaults={{ to_email: '', to_name: '', subject: '', preheader: '', theme_slug: '', header_image: '', body_html: '<p></p>', mascot_mood: 'wave', mascot_text: '', cta_label: '', cta_url: '', buttons: [], decor_snow: false, decor_garland: false, decor_candy: false, note: '', track_code: '' }}
+      defaults={{ to_email: '', to_name: '', subject: '', preheader: '', theme_slug: '', header_image: '', body_html: '<p></p>', mascot_mood: 'wave', mascot_text: '', cta_label: '', cta_url: '', buttons: [], decor_snow: false, decor_garland: false, decor_candy: false, note: '', track_code: '', track_advance: false }}
       extraActions={(r, reload) => <DirectEmailActions row={r} reload={reload} canSend={canSend} myEmail={myEmail} />} />
   );
 }
