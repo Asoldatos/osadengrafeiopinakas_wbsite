@@ -1,6 +1,6 @@
 import { q, logActivity } from '@/lib/db';
 import { route, json, body, need } from '@/lib/guard';
-import { can } from '@/lib/perms.mjs';
+import { can, uid } from '@/lib/perms.mjs';
 import { getSite } from '@/lib/data';
 import { sendMail, baseUrl, mailConfigured } from '@/lib/mail.mjs';
 import { directEmail } from '@/lib/emails.mjs';
@@ -71,12 +71,15 @@ export const POST = route(async (req, { params }, user) => {
   try {
     const { site, mail } = await render(m);
     await sendMail({ to: m.to_email, ...mail, fromName: site.name });
-    await q("update direct_emails set status='sent', sent_at=now(), sent_by=$2, sent_by_name=$3, error='', updated_at=now() where id=$1", [m.id, user.id, user.name || user.email || '']);
-    if (m.track_code) await q('update gift_tracks set step=greatest(step, 4), updated_at=now() where code=$1', [m.track_code]);
-    await logActivity(user, 'Αποστολή προσωπικού email', `${m.subject} → ${m.to_email}`);
-    return json({ ok: true });
   } catch (e) {
     await q("update direct_emails set status='failed', error=$2, updated_at=now() where id=$1", [m.id, String(e.message).slice(0, 300)]);
     return json({ error: 'Η αποστολή απέτυχε: ' + String(e.message).slice(0, 200) }, 502);
   }
+  // Το email ΕΧΕΙ φύγει: από εδώ και πέρα ένα σφάλμα καταγραφής δεν πρέπει ποτέ να το δείξει ως «απέτυχε» (κίνδυνος διπλής αποστολής).
+  const by = Number.isInteger(+uid(user)) ? +uid(user) : null;
+  await q("update direct_emails set status='sent', sent_at=now(), sent_by=$2, sent_by_name=$3, error='', updated_at=now() where id=$1", [m.id, by, user.name || user.email || ''])
+    .catch(() => q("update direct_emails set status='sent', sent_at=now(), error='', updated_at=now() where id=$1", [m.id]));
+  if (m.track_code) await q('update gift_tracks set step=greatest(step, 4), updated_at=now() where code=$1', [m.track_code]).catch(() => {});
+  await logActivity(user, 'Αποστολή προσωπικού email', `${m.subject} → ${m.to_email}`).catch(() => {});
+  return json({ ok: true });
 });
