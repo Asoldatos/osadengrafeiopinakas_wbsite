@@ -126,11 +126,12 @@ const toLocal = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isN
 export const STATUS_OPTS = [{ v: 'draft', l: 'Πρόχειρο' }, { v: 'published', l: 'Δημοσιευμένο' }, { v: 'archived', l: 'Αρχειοθετημένο' }];
 
 /** Γενικό πεδίο φόρμας. Οι τιμές αποθηκεύονται σε μορφή κατάλληλη για το API. */
-export function Field({ f, value, onChange, options = [], form }) {
+export function Field({ f, value, onChange, options = [], form, setField }) {
   const id = 'f-' + f.k;
   const v = value ?? '';
   const L = <label htmlFor={id}>{f.label}{f.hint && <small>{f.hint}</small>}</label>;
   switch (f.t) {
+    case 'custom': return f.render({ id, value: v, onChange, form: form || {}, setField });
     case 'bigtitle': return <div className="fld fld-big"><label htmlFor={id} className="sr-only">{f.label}</label><AutoText id={id} className={f.sub ? 'studio-sub' : 'studio-title'} value={v} onChange={onChange} placeholder={f.ph || f.label} max={f.max} /></div>;
     case 'area': return <div className="fld">{L}<textarea id={id} rows={f.rows || 4} value={v} onChange={(e) => onChange(e.target.value)} /></div>;
     case 'html': return <div className="fld fld-html"><label>{f.label}{f.hint && <small>{f.hint}</small>}</label><HtmlEditor value={v} onChange={onChange} draftKey={f.draftKey ? f.draftKey(form || {}) : undefined} /></div>;

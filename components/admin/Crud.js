@@ -8,10 +8,11 @@ import { fmtDate } from '@/lib/util';
 const SL = { draft: 'Πρόχειρο', published: 'Δημοσιευμένο', archived: 'Αρχειοθετημένο' };
 
 /** Γενικός διαχειριστής εγγραφών: λίστα, αναζήτηση, φίλτρα, δημιουργία/επεξεργασία/διαγραφή. */
-export default function Crud({ resource, noun, fields, columns, defaults = {}, statusFilter = false, reorder = false, previewPath, extraActions, emptyKey = 'empty', noNew = false, noToggle = false, studio = false }) {
+export default function Crud({ resource, noun, fields, columns, defaults = {}, statusFilter = false, reorder = false, previewPath, extraActions, emptyKey = 'empty', noNew = false, noToggle = false, studio = false, initialNew = null }) {
   const [rows, setRows] = useState(null), [q, setQ] = useState(''), [st, setSt] = useState(''), [edit, setEdit] = useState(null), [busy, setBusy] = useState(false), [opts, setOpts] = useState({});
   const load = useCallback(() => api(`/api/admin/${resource}`).then(setRows).catch((e) => { toast(e.message, 'oops'); setRows([]); }), [resource]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (initialNew) { setEdit({ ...defaults, ...initialNew }); setDirty(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     fields.filter((f) => f.from).forEach((f) => api(`/api/admin/${f.from}`).then((r) => setOpts((o) => ({ ...o, [f.k]: r.map((x) => ({ v: x.id, l: x[f.labelKey || 'name'] })) }))).catch(() => {}));
   }, [fields]);
@@ -76,11 +77,11 @@ export default function Crud({ resource, noun, fields, columns, defaults = {}, s
               <button type="button" className="icon-btn" onClick={close} aria-label="Κλείσιμο">✕</button></div>
             {studio ? (
               <div className="studio-b">
-                <div className="studio-main">{fields.filter((f) => f.main && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
-                <aside className="studio-side">{fields.filter((f) => !f.main && f.t !== 'static' && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}
+                <div className="studio-main">{fields.filter((f) => f.main && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} setField={set} />)}</div>
+                <aside className="studio-side">{fields.filter((f) => !f.main && f.t !== 'static' && (!f.when || f.when(edit))).map((f) => <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} setField={set} />)}
                   {edit.id && <button type="button" className="btn btn-danger sm studio-del" onClick={() => del(edit)}>Διαγραφή άρθρου</button>}</aside>
               </div>) : <>
-            <div className="drawer-b">{fields.map((f) => f.t === 'static' || (f.when && !f.when(edit)) ? null : <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} />)}</div>
+            <div className="drawer-b">{fields.map((f) => f.t === 'static' || (f.when && !f.when(edit)) ? null : <Field key={f.k} f={f} value={edit[f.k]} onChange={(v) => set(f.k, v)} options={opts[f.k]} form={edit} setField={set} />)}</div>
             <div className="drawer-f">
               {edit.id && <button type="button" className="btn btn-danger sm" onClick={() => del(edit)}>Διαγραφή</button>}
               <span className="grow" /><button type="button" className="btn btn-ghost sm" onClick={close}>Κλείσιμο</button>
