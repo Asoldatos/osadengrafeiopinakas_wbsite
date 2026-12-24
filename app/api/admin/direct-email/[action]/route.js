@@ -72,6 +72,7 @@ export const POST = route(async (req, { params }, user) => {
     const { site, mail } = await render(m);
     await sendMail({ to: m.to_email, ...mail, fromName: site.name });
     await q("update direct_emails set status='sent', sent_at=now(), sent_by=$2, sent_by_name=$3, error='', updated_at=now() where id=$1", [m.id, user.id, user.name || user.email || '']);
+    if (m.track_code) await q('update gift_tracks set step=greatest(step, 4), updated_at=now() where code=$1', [m.track_code]);
     await logActivity(user, 'Αποστολή προσωπικού email', `${m.subject} → ${m.to_email}`);
     return json({ ok: true });
   } catch (e) {

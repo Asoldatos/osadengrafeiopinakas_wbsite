@@ -712,3 +712,25 @@ html{overflow-x:clip}
 .dm-to .dm-row input{width:100%}
 .dm-to .dm-hist{margin-top:8px;background:#F7F3E8;border-radius:10px;padding:8px 12px}.dm-to .dm-hist ul{margin:4px 0 0;padding-left:18px}
 .dm-big{font-size:1.15em;background:#F7F3E8;border-radius:12px;padding:10px 14px}
+/* παρακολούθηση δώρου */
+.gt-head{display:flex;gap:18px;align-items:center;margin-bottom:18px}
+.gt-kicker{margin:0;font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:.8rem;color:var(--board,#2C5E4A)}
+.gt-no{display:block;margin-top:4px;font-size:.9rem}.gt-no b{letter-spacing:.12em}
+.gt-eta,.gt-note{margin:0 0 14px;padding:12px 16px}
+.gt-steps{list-style:none;margin:8px 0 18px;padding:0;position:relative}
+.gt-step{display:flex;gap:14px;padding:0 0 22px;position:relative}
+.gt-step:not(:last-child)::before{content:"";position:absolute;left:19px;top:40px;bottom:2px;width:4px;border-radius:2px;background:#d9cfb4}
+.gt-step.done:not(:last-child)::before{background:var(--board,#2C5E4A)}
+.gt-dot{flex:0 0 42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:3px solid var(--ink,#1D2A26);background:#fff;color:var(--ink,#1D2A26)}
+.gt-step.done .gt-dot{background:var(--board,#2C5E4A);color:#fff}
+.gt-step.now .gt-dot{background:var(--c3,#FFC21F);animation:gtPulse 1.6s ease-in-out infinite}
+.gt-step.todo{opacity:.55}
+.gt-step b{display:block;font-size:1.08rem;margin-top:8px}.gt-step p{margin:4px 0 2px}.gt-step small{display:block;color:#5c6a65}
+.gt-live{color:#b26b00 !important;font-weight:700}
+.gt-livedot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2FB36B;margin-right:6px;animation:gtPulse 1.6s ease-in-out infinite}
+.gt-pulse .gt-step.now .gt-dot,.gt-pulse .gt-step.done:last-of-type .gt-dot{animation:gtPop .6s ease 3}
+.gt-find{padding:16px}.gt-find-row{display:flex;gap:8px;flex-wrap:wrap}.gt-find-row input{flex:1 1 200px;min-width:0}
+@keyframes gtPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,194,31,.6)}50%{box-shadow:0 0 0 10px rgba(255,194,31,0)}}
+@keyframes gtPop{50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.gt-step.now .gt-dot,.gt-livedot,.gt-pulse .gt-dot{animation:none}}
+@media (max-width:520px){.gt-head{flex-direction:column;align-items:flex-start}}
